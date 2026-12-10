@@ -24,7 +24,7 @@ function openPocketCategoryManager(group, onUpdated) {
 
   const overlay = el(`<div id="subCatOverlay" class="fixed inset-0 z-[60] flex items-center justify-center p-6" style="background:rgba(43,42,40,0.45);"></div>`);
   const box = el(`<div class="bg-white rounded-2xl p-6 w-full max-w-[440px] max-h-[82vh] overflow-y-auto scrollbar-thin fade-in" style="box-shadow:0 8px 28px rgba(43,42,40,0.16);border:1px solid var(--line);">
-    <div class="font-display font-bold text-[18px] mb-1" style="color:var(--ink)">\${title}</div>
+    <div class="font-display font-bold text-[18px] mb-1" style="color:var(--ink)">${title}</div>
     <p class="text-[12px] mb-4" style="color:var(--ink-soft)">新增專屬分類並自訂標籤顏色，讓表格一目了然。</p>
 
     <div class="p-3.5 rounded-xl border bg-gray-50/70 mb-4 space-y-2.5" style="border-color:var(--line)">
@@ -53,11 +53,11 @@ function openPocketCategoryManager(group, onUpdated) {
   const renderPalette = () => {
     paletteWrap.innerHTML = '';
     PALETTE.forEach(hex => {
-      const sw = el(`<button type="button" class="swatch \${selectedColor.toLowerCase() === hex.toLowerCase() ? 'sel' : ''}" style="background:${hex}; width:22px; height:22px;" title="${PALETTE_NAMES[hex] || hex}"></button>`);
+      const sw = el(`<button type="button" class="swatch ${selectedColor.toLowerCase() === hex.toLowerCase() ? 'sel' : ''}" style="background:${hex}; width:22px; height:22px;" title="${PALETTE_NAMES[hex] || hex}"></button>`);
       sw.addEventListener('click', () => { selectedColor = hex; renderPalette(); });
       paletteWrap.appendChild(sw);
     });
-    const customPicker = el(`<label class="w-[22px] h-[22px] rounded-full border flex items-center justify-center cursor-pointer overflow-hidden text-[10px] bg-white" style="border-color:var(--line)" title="自訂任意色碼">🎨<input type="color" value="\${selectedColor}" class="opacity-0 w-0 h-0"/></label>`);
+    const customPicker = el(`<label class="w-[22px] h-[22px] rounded-full border flex items-center justify-center cursor-pointer overflow-hidden text-[10px] bg-white" style="border-color:var(--line)" title="自訂任意色碼">🎨<input type="color" value="${selectedColor}" class="opacity-0 w-0 h-0"/></label>`);
     customPicker.querySelector('input').addEventListener('input', e => { selectedColor = e.target.value; renderPalette(); });
     paletteWrap.appendChild(customPicker);
   };
@@ -68,7 +68,7 @@ function openPocketCategoryManager(group, onUpdated) {
     catList.forEach((cat, idx) => {
       const row = el(`<div class="flex items-center justify-between p-2 rounded-lg border bg-white" style="border-color:var(--line)">
         <div class="flex items-center gap-2">
-          <input type="color" value="\${cat.color}" class="cat-color-edit w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0" title="點擊修改顏色"/>
+          <input type="color" value="${cat.color}" class="cat-color-edit w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0" title="點擊修改顏色"/>
           <span class="text-[12px] px-2.5 py-0.5 rounded-full font-medium" style="background:${hexToRgba(cat.color, 0.16)}; color:${cat.color}; border:1px solid ${hexToRgba(cat.color, 0.35)}">${cat.name}</span>
         </div>
         <button type="button" class="btn-del-cat text-[14px] font-bold px-1.5 text-gray-400 hover:text-red-600" title="刪除標籤">×</button>
@@ -124,21 +124,21 @@ function buildFinanceSectionEditor(wrap, group, title, sColor, inputs, pendingNe
     <div class="flex items-center justify-between">
       <span class="text-[11px] font-mono tracking-widest" style="color:${sColor}">${title}</span>
       <div class="flex items-center gap-3 shrink-0 ml-3">
-        \${hasCategories ? `<button type="button" class="manage-cat-btn text-[11px] font-medium hover:underline" style="color:var(--ink-soft)">🏷️ 管理標籤</button>` : ''}
-        <button type="button" class="add-btn text-[11px] font-medium" style="color:\${sColor}">＋ 新增名目</button>
+        ${hasCategories ? `<button type="button" class="manage-cat-btn text-[11px] font-medium hover:underline" style="color:var(--ink-soft)">🏷️ 管理標籤</button>` : ''}
+        <button type="button" class="add-btn text-[11px] font-medium" style="color:${sColor}">＋ 新增名目</button>
       </div>
     </div>
-    <div class="stat-calc-bar stat-bar-\${group} text-[11px] font-mono mt-1 px-2.5 py-1 rounded bg-gray-50 border flex items-center justify-between" style="border-color:var(--line); color:var(--ink-soft)"><span>計算中...</span></div>
+    <div class="stat-calc-bar stat-bar-${group} text-[11px] font-mono mt-1 px-2.5 py-1 rounded bg-gray-50 border flex items-center justify-between" style="border-color:var(--line); color:var(--ink-soft)"><span>計算中...</span></div>
   </div>`);
   wrap.appendChild(head);
 
-  const rowsWrap = el(`<div class="section-rows-\${group}"></div>`);
+  const rowsWrap = el(`<div class="section-rows-${group}"></div>`);
   wrap.appendChild(rowsWrap);
 
   const buildCatSelectHtml = (selectedId) => {
     const list = getCategoryList(group);
     const activeId = list.some(c => c.id === selectedId) ? selectedId : (list[0]?.id || '');
-    return list.map(c => `<option value="\${c.id}" ${c.id === activeId ? 'selected' : ''}>${c.name}</option>`).join('');
+    return list.map(c => `<option value="${c.id}" ${c.id === activeId ? 'selected' : ''}>${c.name}</option>`).join('');
   };
 
   const refreshAllSelects = () => {
@@ -166,17 +166,16 @@ function buildFinanceSectionEditor(wrap, group, title, sColor, inputs, pendingNe
 
     const row = el(`<div class="flex items-center justify-between gap-2 text-[12px] mb-2">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        \${hasCategories ? `<select class="cat-select text-[11px] font-medium rounded-md px-1.5 py-1 border outline-none shrink-0 cursor-pointer" style="color:${catObj.color}; border-color:${hexToRgba(catObj.color, 0.5)}; background:${hexToRgba(catObj.color, 0.08)};">${buildCatSelectHtml(item.categoryId)}</select>` : ''}
-        <input type="text" value="\${String(item.label).replace(/"/g, '&quot;')}" title="點擊修改項目名稱" class="item-label-edit flex-1 min-w-0 bg-transparent border-b border-transparent hover:border-[color:var(--line)] focus:border-[color:var(--ink)] text-[12px] font-medium outline-none py-0.5" style="color:var(--ink)"/>
+        ${hasCategories ? `<select class="cat-select text-[11px] font-medium rounded-md px-1.5 py-1 border outline-none shrink-0 cursor-pointer" style="color:${catObj.color}; border-color:${hexToRgba(catObj.color, 0.5)}; background:${hexToRgba(catObj.color, 0.08)};">${buildCatSelectHtml(item.categoryId)}</select>` : ''}
+        <input type="text" value="${String(item.label).replace(/"/g, '&quot;')}" title="點擊修改項目名稱" class="item-label-edit flex-1 min-w-0 bg-transparent border-b border-transparent hover:border-[color:var(--line)] focus:border-[color:var(--ink)] text-[12px] font-medium outline-none py-0.5" style="color:var(--ink)"/>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 border text-gray-500">上次: ${lastVal != null ? 'NT$ ' + lastVal.toLocaleString() : '—'}</span>
-        <input type="number" value="\${defaultInpVal}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
+        <input type="number" value="${defaultInpVal}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
         <button type="button" class="del-item-btn text-[14px] font-bold px-1" style="color:var(--danger)">×</button>
       </div>
     </div>`);
 
-    // 允許直接在彈窗內修改項目名稱
     const labelEdit = row.querySelector('.item-label-edit');
     labelEdit.addEventListener('change', () => {
       const val = labelEdit.value.trim();
@@ -212,7 +211,7 @@ function buildFinanceSectionEditor(wrap, group, title, sColor, inputs, pendingNe
     const defaultCat = hasCategories ? getCategoryList(group)[0] : null;
     const row = el(`<div class="flex items-center justify-between gap-2 text-[12px] mb-2">
       <div class="flex items-center gap-1.5 min-w-0 flex-1">
-        \${hasCategories ? `<select class="cat-select text-[11px] font-medium rounded-md px-1.5 py-1 border outline-none shrink-0 cursor-pointer" style="color:${defaultCat.color}; border-color:${hexToRgba(defaultCat.color, 0.5)}; background:${hexToRgba(defaultCat.color, 0.08)};">${buildCatSelectHtml(defaultCat.id)}</select>` : ''}
+        ${hasCategories ? `<select class="cat-select text-[11px] font-medium rounded-md px-1.5 py-1 border outline-none shrink-0 cursor-pointer" style="color:${defaultCat.color}; border-color:${hexToRgba(defaultCat.color, 0.5)}; background:${hexToRgba(defaultCat.color, 0.08)};">${buildCatSelectHtml(defaultCat.id)}</select>` : ''}
         <input type="text" placeholder="項目名稱" class="new-label-inp flex-1 min-w-0 border-b bg-transparent text-[12px] outline-none py-0.5" style="border-color:var(--line)"/>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -254,21 +253,21 @@ function openFirstReviewModal(onCommit) {
   const inputs = { bank: {}, expense: {}, plan: {} };
   const pendingNew = { bank: [], expense: [], plan: [] };
   const wrap = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:\${color}">第一次盤點（發薪日：預算劃撥）</div>
+    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">第一次盤點（發薪日：預算劃撥）</div>
     <p class="text-[12px] mb-4" style="color:var(--ink-soft)">薪水進帳，預留卡費與常態支出，剩餘資金劃撥至計畫儲蓄與日常零用。</p>
     <label class="text-[12px] block" style="color:var(--ink-soft)">盤點日期</label>
   </div>`);
 
-  const dateInput = el(`<input type="date" value="\${todayISO()}" class="w-full mt-1 mb-4 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>`);
+  const dateInput = el(`<input type="date" value="${todayISO()}" class="w-full mt-1 mb-4 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>`);
   wrap.appendChild(dateInput);
 
   window.updateModalLiveCalc = () => {
-    const getSum = g => [...wrap.querySelectorAll(`.section-rows-\${g} input[type="number"]`)].reduce((s, inp) => s + (parseFloat(inp.value) || 0), 0);
+    const getSum = g => [...wrap.querySelectorAll(`.section-rows-${g} input[type="number"]`)].reduce((s, inp) => s + (parseFloat(inp.value) || 0), 0);
     const sumA = getSum('bank'), sumB = getSum('expense'), sumC = getSum('plan');
     const barA = wrap.querySelector('.stat-bar-bank'), barB = wrap.querySelector('.stat-bar-expense'), barC = wrap.querySelector('.stat-bar-plan');
-    if (barA) barA.innerHTML = `<span>現有金流總額 (A)</span><span class="font-bold font-mono">NT\$ \${sumA.toLocaleString()}</span>`;
-    if (barB) barB.innerHTML = `<span>預留常態支出 (B)</span><span class="font-bold font-mono">NT\$ \${sumB.toLocaleString()}</span>`;
-    if (barC) barC.innerHTML = `<span>可分配餘額 (A − B)</span><span class="font-bold font-mono">NT\$ \${(sumA - sumB).toLocaleString()}</span>`;
+    if (barA) barA.innerHTML = `<span>現有金流總額 (A)</span><span class="font-bold font-mono">NT$ ${sumA.toLocaleString()}</span>`;
+    if (barB) barB.innerHTML = `<span>預留常態支出 (B)</span><span class="font-bold font-mono">NT$ ${sumB.toLocaleString()}</span>`;
+    if (barC) barC.innerHTML = `<span>可分配餘額 (A − B)</span><span class="font-bold font-mono">NT$ ${(sumA - sumB).toLocaleString()}</span>`;
   };
 
   const prev = latestPeriod();
@@ -307,10 +306,10 @@ function openSecondReviewModal(period, onCommit) {
   const color = state.theme.finance;
   const inputs = { bank: {}, expense: {}, plan: {} };
   const wrap = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:\${color}">第二次盤點（檢視實際花費）</div>
+    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">第二次盤點（檢視實際花費）</div>
     <p class="text-[12px] mb-4" style="color:var(--ink-soft)">填入當下存款與卡費實繳金額，檢視本期省下的花費（可直接修改項目名稱）。</p>
   </div>`);
-  const dateInput = el(`<input type="date" value="\${period.secondDate || state.todayISO}" class="w-full mt-1 mb-4 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>`);
+  const dateInput = el(`<input type="date" value="${period.secondDate || state.todayISO}" class="w-full mt-1 mb-4 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>`);
   wrap.appendChild(dateInput);
 
   ['bank', 'expense', 'plan'].forEach(group => {
@@ -322,13 +321,13 @@ function openSecondReviewModal(period, onCommit) {
       const fVal = item.first[period.id];
       const sVal = item.second[period.id];
       const cat = hasCat ? getCategoryObj(group, item.categoryId) : null;
-      const badge = cat ? `<span class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0" style="background:\${hexToRgba(cat.color, 0.14)}; color:${cat.color};">${cat.name}</span>` : '';
+      const badge = cat ? `<span class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0" style="background:${hexToRgba(cat.color, 0.14)}; color:${cat.color};">${cat.name}</span>` : '';
 
       const row = el(`<div class="flex items-center gap-2 text-[12px] mb-1.5">
-        \${badge}
-        <input type="text" value="\${String(item.label).replace(/"/g, '&quot;')}" class="sec-label-edit flex-1 min-w-0 bg-transparent border-b border-transparent hover:border-[color:var(--line)] focus:border-[color:var(--ink)] outline-none py-0.5"/>
-        <span class="w-16 text-right font-mono text-gray-400">\${fVal == null ? '—' : fVal.toLocaleString()}</span>
-        <input type="number" value="\${sVal == null ? (fVal || 0) : sVal}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
+        ${badge}
+        <input type="text" value="${String(item.label).replace(/"/g, '&quot;')}" class="sec-label-edit flex-1 min-w-0 bg-transparent border-b border-transparent hover:border-[color:var(--line)] focus:border-[color:var(--ink)] outline-none py-0.5"/>
+        <span class="w-16 text-right font-mono text-gray-400">${fVal == null ? '—' : fVal.toLocaleString()}</span>
+        <input type="number" value="${sVal == null ? (fVal || 0) : sVal}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
       </div>`);
 
       const lblEdit = row.querySelector('.sec-label-edit');
@@ -361,7 +360,7 @@ function openSecondReviewModal(period, onCommit) {
       const firstExpenseSum = itemsInPeriod('expense', period.id).reduce((s, it) => s + (it.first[period.id] || 0), 0);
       const secondExpenseSum = sumPhase('expense', period.id, 'second');
       const savedMoney = firstExpenseSum - secondExpenseSum;
-      sendLineNotification(`💰 ${nickFinance}資產盤點簡報\n・總收入：NT$ ${firstBankSum.toLocaleString()}\n・總支出：NT$ ${expenseEff.toLocaleString()}\n・預算損益：${savedMoney >= 0 ? '+' : ''}NT\$ \${savedMoney.toLocaleString()}`);
+      sendLineNotification(`💰 ${nickFinance}資產盤點簡報\n・總收入：NT$ ${firstBankSum.toLocaleString()}\n・總支出：NT$ ${expenseEff.toLocaleString()}\n・預算損益：${savedMoney >= 0 ? '+' : ''}NT$ ${savedMoney.toLocaleString()}`);
     }
 
     if (onCommit) onCommit();
@@ -376,12 +375,12 @@ function openSecondReviewModal(period, onCommit) {
 function openUsePlanModal(item, accumulatedTotal, onPartialRefresh) {
   const color = state.theme.finance;
   const form = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:\${color}">使用計畫資金</div>
-    <p class="text-[12px] mb-4" style="color:var(--ink-soft)">項目：「${item.label}」 · 目前累計 NT$ <span class="font-mono font-bold" style="color:var(--ink)">\${accumulatedTotal.toLocaleString()}</span></p>
+    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">使用計畫資金</div>
+    <p class="text-[12px] mb-4" style="color:var(--ink-soft)">項目：「${item.label}」 · 目前累計 NT$ <span class="font-mono font-bold" style="color:var(--ink)">${accumulatedTotal.toLocaleString()}</span></p>
     <label class="text-[12px] block mb-2" style="color:var(--ink-soft)">本次動用金額
       <div class="flex gap-2 mt-1">
-        <input id="useAmtInput" type="number" placeholder="請輸入金額" min="1" max="\${accumulatedTotal}" class="flex-1 border rounded-lg px-3 py-2 text-[13px] font-mono" style="border-color:var(--line)"/>
-        <button type="button" id="btnUseAll" class="text-[12px] px-3 py-2 rounded-lg border shrink-0 font-medium hover:bg-gray-50" style="border-color:var(--line);color:var(--ink)">全額 (\${accumulatedTotal.toLocaleString()})</button>
+        <input id="useAmtInput" type="number" placeholder="請輸入金額" min="1" max="${accumulatedTotal}" class="flex-1 border rounded-lg px-3 py-2 text-[13px] font-mono" style="border-color:var(--line)"/>
+        <button type="button" id="btnUseAll" class="text-[12px] px-3 py-2 rounded-lg border shrink-0 font-medium hover:bg-gray-50" style="border-color:var(--line);color:var(--ink)">全額 (${accumulatedTotal.toLocaleString()})</button>
       </div>
     </label>
     <div id="usePlanErr" class="text-[12px] mb-2 hidden" style="color:#B23A3A">請輸入大於 0 的有效金額。</div>
@@ -399,7 +398,7 @@ function openUsePlanModal(item, accumulatedTotal, onPartialRefresh) {
   form.querySelector('#useSubmit').addEventListener('click', () => {
     const useVal = parseFloat(amtInput.value);
     if (isNaN(useVal) || useVal <= 0 || useVal > accumulatedTotal) {
-      errDiv.textContent = `請輸入 1 至 \${accumulatedTotal.toLocaleString()} 之間的有效金額。`;
+      errDiv.textContent = `請輸入 1 至 ${accumulatedTotal.toLocaleString()} 之間的有效金額。`;
       errDiv.classList.remove('hidden');
       return;
     }
@@ -429,23 +428,21 @@ function openUsePlanModal(item, accumulatedTotal, onPartialRefresh) {
 }
 
 // ============================================================
-// 🖱️ 表格列（<tr>）原生滑鼠拖曳排序 + 局部即時渲染
+// 🖱️ 僅透過左側「⋮⋮ 拖曳手把」啟動拖曳，確保點擊名稱文字框 100% 順暢編輯
 // ============================================================
-function attachTableRowDrag(trEl, groupKey, itemId, tbodyEl, reRenderTableFn) {
-  trEl.setAttribute('draggable', 'true');
+function attachTableRowDrag(trEl, handleEl, groupKey, itemId, tbodyEl, reRenderTableFn) {
+  // 只有按住左側手把時才開啟 draggable，完全不干擾右側 input 點擊與選字
+  handleEl.addEventListener('mousedown', () => trEl.setAttribute('draggable', 'true'));
+  handleEl.addEventListener('mouseup', () => trEl.removeAttribute('draggable'));
 
   trEl.addEventListener('dragstart', e => {
-    // 若使用者正在輸入框內編輯文字，則不觸發列拖曳
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') {
-      e.preventDefault();
-      return;
-    }
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', JSON.stringify({ groupKey, itemId }));
     requestAnimationFrame(() => trEl.classList.add('pocket-dragging'));
   });
 
   trEl.addEventListener('dragend', () => {
+    trEl.removeAttribute('draggable');
     trEl.classList.remove('pocket-dragging');
     tbodyEl.querySelectorAll('.pocket-drag-over').forEach(el => el.classList.remove('pocket-drag-over'));
   });
@@ -467,59 +464,4 @@ function attachTableRowDrag(trEl, groupKey, itemId, tbodyEl, reRenderTableFn) {
     if (!payload || payload.groupKey !== groupKey || payload.itemId === itemId) return;
 
     const list = state.finance[groupKey];
-    const fromIdx = list.findIndex(x => x.id === payload.itemId);
-    const toIdx = list.findIndex(x => x.id === itemId);
-    if (fromIdx === -1 || toIdx === -1) return;
-
-    const [movedItem] = list.splice(fromIdx, 1);
-    list.splice(toIdx, 0, movedItem);
-
-    reRenderTableFn(); // 僅局部即時重新繪製表格，不重整畫面
-    saveState();       // 背景存檔
-  });
-}
-
-// ============================================================
-// 主視圖：資產 Reserve（經典整齊表格式 + 直接點擊改名 + 彩色標籤 + 拖曳列排序）
-// ============================================================
-export function renderReserve(onCommit) {
-  normalizeFinanceShape();
-  const color = state.theme.finance;
-  const wrap = el(`<div></div>`);
-  wrap.appendChild(agentPageHeader('finance', 'BI-WEEKLY REVIEW', '資產 Reserve'));
-
-  const latest = latestPeriod();
-
-  if (!latest) {
-    const initCard = el(`<div class="card rounded-xl p-8 mb-6 text-center flex flex-col items-center">
-      <div class="text-[15px] font-medium mb-2">👋 歡迎使用資產盤點系統</div>
-      <div class="text-[13px] mb-5 max-w-[420px]" style="color:var(--ink-soft)">請先建立你的第一次發薪日預算盤點，記錄帳戶餘額、常態支出與計畫儲蓄。</div>
-      <button id="btnInitSetup" class="rounded-lg px-5 py-2.5 text-[13px] font-medium" style="background:${color};color:${contrastText(color)};">＋ 開始第一次盤點</button>
-    </div>`);
-    initCard.querySelector('#btnInitSetup').addEventListener('click', () => openFirstReviewModal(onCommit));
-    wrap.appendChild(initCard);
-    return wrap;
-  }
-
-  // 1. 頂部四大核心數據儀表板
-  const firstBankSum = itemsInPeriod('bank', latest.id).reduce((s, it) => s + (it.first[latest.id] || 0), 0);
-  const expenseEff = sumEffective('expense', latest.id);
-  const firstExpenseSum = itemsInPeriod('expense', latest.id).reduce((s, it) => s + (it.first[latest.id] || 0), 0);
-  const secondExpenseSum = sumPhase('expense', latest.id, 'second');
-  const hasSecondReview = latest.secondDate != null;
-  const savedMoney = hasSecondReview ? (firstExpenseSum - secondExpenseSum) : 0;
-  const nextDate = nextBiweeklyDate(state.todayISO);
-  const countdownDays = diffDays(state.todayISO, nextDate);
-
-  wrap.appendChild(el(`<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">本月總收入 (區塊 A)</div><div class="text-[20px] font-display font-bold">NT\$ \${firstBankSum.toLocaleString()}</div></div>
-    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">本月總支出 (區塊 B)</div><div class="text-[20px] font-display font-bold" style="color:\${color}">NT\$ \${expenseEff.toLocaleString()}</div></div>
-    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">本月預算損益</div><div class="text-[20px] font-display font-bold" style="color:\${savedMoney >= 0 ? 'var(--good)' : 'var(--danger)'}">${hasSecondReview ? (savedMoney >= 0 ? '+' : '') + 'NT$ ' + savedMoney.toLocaleString() : '待二盤結算'}</div></div>
-    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">下一次盤點倒數</div><div class="text-[20px] font-display font-bold" style="color:${color}">${countdownDays === 0 ? '今天盤點！' : countdownDays + ' 天'}</div></div>
-  </div>`));
-
-  // 2. 雙週盤點操作按鈕列
-  const open = findOpenPeriod();
-  const heroBtnRow = el(`<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-    <button id="heroFirstBtn" class="card rounded-xl p-5 text-left hover:shadow-md flex items-center justify-between border-l-4" style="border-left-color:var(--sage)">
-      <div><div class="text-[11px] font-mono mb-1" style="color:var(--sage)">① 月初發薪日
+    const from
