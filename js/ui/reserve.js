@@ -176,6 +176,7 @@ function buildFinanceSectionEditor(wrap, group, title, sColor, inputs, pendingNe
       </div>
     </div>`);
 
+    // 允許直接在彈窗內修改項目名稱
     const labelEdit = row.querySelector('.item-label-edit');
     labelEdit.addEventListener('change', () => {
       const val = labelEdit.value.trim();
@@ -428,21 +429,23 @@ function openUsePlanModal(item, accumulatedTotal, onPartialRefresh) {
 }
 
 // ============================================================
-// 🖱️ 僅透過左側「⋮⋮ 拖曳手把」啟動拖曳，確保點擊名稱文字框 100% 順暢編輯
+// 🖱️ 表格列（<tr>）原生滑鼠拖曳排序 + 局部即時渲染
 // ============================================================
-function attachTableRowDrag(trEl, handleEl, groupKey, itemId, tbodyEl, reRenderTableFn) {
-  // 只有按住左側手把時才開啟 draggable，完全不干擾右側 input 點擊與選字
-  handleEl.addEventListener('mousedown', () => trEl.setAttribute('draggable', 'true'));
-  handleEl.addEventListener('mouseup', () => trEl.removeAttribute('draggable'));
+function attachTableRowDrag(trEl, groupKey, itemId, tbodyEl, reRenderTableFn) {
+  trEl.setAttribute('draggable', 'true');
 
   trEl.addEventListener('dragstart', e => {
+    // 若使用者正在輸入框內編輯文字，則不觸發列拖曳
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+      e.preventDefault();
+      return;
+    }
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', JSON.stringify({ groupKey, itemId }));
     requestAnimationFrame(() => trEl.classList.add('pocket-dragging'));
   });
 
   trEl.addEventListener('dragend', () => {
-    trEl.removeAttribute('draggable');
     trEl.classList.remove('pocket-dragging');
     tbodyEl.querySelectorAll('.pocket-drag-over').forEach(el => el.classList.remove('pocket-drag-over'));
   });
@@ -529,13 +532,13 @@ export function renderReserve(onCommit) {
   if (open) heroBtnRow.querySelector('#heroSecondBtn').addEventListener('click', () => openSecondReviewModal(open, onCommit));
   wrap.appendChild(heroBtnRow);
 
-  // 3. 經典整齊明細表（包含 A 現金流 + B 支出口袋，支援直接點擊改名、手把拖曳與彩色標籤）
+  // 3. 經典整齊明細表（包含 A 現金流 + B 支出口袋，支援直接點擊改名、拖曳列與彩色標籤）
   const mainTableCard = el(`<div class="card rounded-xl p-5 mb-6 overflow-x-auto scrollbar-thin">
     <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
       <div class="text-[13px] font-medium">本期收支盤點明細（${fmt(latest.firstDate)}${latest.secondDate ? ` ～ ${fmt(latest.secondDate)}` : ''}）</div>
       <div class="flex items-center gap-2">
         <button type="button" id="btnTableExpCat" class="text-[11px] px-2.5 py-1 rounded-lg border hover:bg-gray-50 font-medium" style="border-color:var(--line)">🏷️ 管理支出標籤</button>
-        <span class="text-[11px] text-gray-400">✏️ 點擊名稱可直接修改 · ✋ 按住 ⋮⋮ 拖曳排序</span>
+        <span class="text-[11px] text-gray-400">✏️ 點擊名稱可直接修改 · ✋ 按住列拖曳排序</span>
       </div>
     </div>
     <table class="w-full min-w-[480px]">
@@ -574,13 +577,13 @@ export function renderReserve(onCommit) {
 
         const cat = hasCat ? getCategoryObj('expense', item.categoryId) : null;
         const badgeHtml = cat
-          ? `<span class="cat-pill text-[10px] font-medium px-2 py-0.5 rounded-full cursor-pointer shrink-0 select-none" style="background:${hexToRgba(cat.color, 0.15)}; color:${cat.color}; border:1px solid ${hexToRgba(cat.color, 0.35)}" title="點擊切換分類">${cat.name}</span>`
+          ? `<span class="cat-pill text-[10px] font-medium px-2 py-0.5 rounded-full cursor-pointer shrink-0" style="background:${hexToRgba(cat.color, 0.15)}; color:${cat.color}; border:1px solid ${hexToRgba(cat.color, 0.35)}" title="點擊切換分類">${cat.name}</span>`
           : '';
 
-        const tr = el(`<tr class="hover:bg-gray-50/70 transition-colors">
+        const tr = el(`<tr class="hover:bg-gray-50/70 transition-colors cursor-grab active:cursor-grabbing select-none">
           <td class="py-1.5 text-[12px] pr-4">
             <div class="flex items-center gap-2">
-              <span class="drag-handle text-gray-400 hover:text-gray-700 text-[12px] px-1 cursor-grab active:cursor-grabbing select-none shrink-0" title="按住拖曳排序">⋮⋮</span>
+              <span class="text-gray-300 text-[11px] shrink-0" title="按住拖曳排序">⋮⋮</span>
               ${badgeHtml}
               <input type="text" value="${String(item.label).replace(/"/g, '&quot;')}" title="點擊直接修改名稱" class="inline-name-input flex-1 min-w-[100px] bg-transparent border-b border-transparent hover:border-[color:var(--line)] focus:border-[color:var(--ink)] text-[12px] outline-none py-0.5 cursor-text" style="color:var(--ink)"/>
             </div>
@@ -590,7 +593,10 @@ export function renderReserve(onCommit) {
           <td class="py-1.5 text-[12px] font-mono text-right" style="color:${diff == null ? 'var(--line)' : (diff >= 0 ? 'var(--good)' : 'var(--danger)')}">${diff == null ? '—' : (diff > 0 ? '+' : '') + diff.toLocaleString()}</td>
         </tr>`);
 
+        // 直接點擊名稱即時編輯與存檔
         const nameInput = tr.querySelector('.inline-name-input');
+        nameInput.addEventListener('mousedown', e => e.stopPropagation());
+        nameInput.addEventListener('click', e => e.stopPropagation());
         nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') nameInput.blur(); });
         nameInput.addEventListener('change', () => {
           const newName = nameInput.value.trim();
@@ -603,7 +609,9 @@ export function renderReserve(onCommit) {
         });
 
         if (hasCat) {
-          tr.querySelector('.cat-pill').addEventListener('click', e => {
+          const pill = tr.querySelector('.cat-pill');
+          pill.addEventListener('mousedown', e => e.stopPropagation());
+          pill.addEventListener('click', e => {
             e.stopPropagation();
             const list = getCategoryList('expense');
             const idx = list.findIndex(x => x.id === cat.id);
@@ -613,14 +621,13 @@ export function renderReserve(onCommit) {
           });
         }
 
-        const handle = tr.querySelector('.drag-handle');
-        attachTableRowDrag(tr, handle, group, item.id, mainTbody, renderMainTable);
+        attachTableRowDrag(tr, group, item.id, mainTbody, renderMainTable);
         mainTbody.appendChild(tr);
       });
 
       const sumDiff = hasSecond ? diffFn(sumF, sumS) : null;
       mainTbody.appendChild(el(`<tr class="border-t" style="border-color:var(--line)">
-        <td class="py-2 text-[12px] font-semibold pr-4 pl-6">小計</td>
+        <td class="py-2 text-[12px] font-semibold pr-4 pl-5">小計</td>
         <td class="py-2 text-[12px] font-mono font-semibold text-right pr-4">${sumF.toLocaleString()}</td>
         <td class="py-2 text-[12px] font-mono font-semibold text-right pr-4">${hasSecond ? sumS.toLocaleString() : '—'}</td>
         <td class="py-2 text-[12px] font-mono font-semibold text-right" style="color:${sumDiff == null ? 'var(--ink-soft)' : (sumDiff >= 0 ? 'var(--good)' : 'var(--danger)')}">${sumDiff == null ? '—' : (sumDiff > 0 ? '+' : '') + sumDiff.toLocaleString()}</td>
@@ -638,7 +645,7 @@ export function renderReserve(onCommit) {
   renderMainTable();
   wrap.appendChild(mainTableCard);
 
-  // 4. 獨立區塊 C：計畫性支出累積表
+  // 4. 獨立區塊 C：計畫性支出累積表（與支出完全分開，支援直接點擊改名 + 彩色標籤 + 拖曳列 + 動用資金）
   const planTableCard = el(`<div class="card rounded-xl p-5 mb-6 overflow-x-auto scrollbar-thin" style="border-left: 4px solid var(--gold);">
     <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
       <div>
@@ -647,7 +654,7 @@ export function renderReserve(onCommit) {
       </div>
       <div class="flex items-center gap-2">
         <button type="button" id="btnTablePlanCat" class="text-[11px] px-2.5 py-1 rounded-lg border hover:bg-gray-50 font-medium" style="border-color:var(--line)">🏷️ 管理計畫標籤</button>
-        <span class="text-[11px] text-gray-400">✏️ 點擊名稱可直接修改 · ✋ 按住 ⋮⋮ 拖曳排序</span>
+        <span class="text-[11px] text-gray-400">✏️ 點擊名稱可直接修改 · ✋ 按住列拖曳排序</span>
       </div>
     </div>
     <table class="w-full min-w-[480px]">
@@ -689,11 +696,11 @@ export function renderReserve(onCommit) {
       const curS = item.second && item.second[latest.id] != null ? item.second[latest.id] : null;
       const thisAdded = curS != null ? curS : curF;
 
-      const tr = el(`<tr class="border-b last:border-b-0 hover:bg-amber-50/30 transition-colors" style="border-color:var(--line)">
+      const tr = el(`<tr class="border-b last:border-b-0 hover:bg-amber-50/30 transition-colors cursor-grab active:cursor-grabbing select-none" style="border-color:var(--line)">
         <td class="py-2.5 text-[12px] pr-4">
           <div class="flex items-center gap-2">
-            <span class="drag-handle text-gray-400 hover:text-gray-700 text-[12px] px-1 cursor-grab active:cursor-grabbing select-none shrink-0" title="按住拖曳排序">⋮⋮</span>
-            <span class="cat-pill text-[10px] font-medium px-2 py-0.5 rounded-full cursor-pointer shrink-0 select-none" style="background:${hexToRgba(cat.color, 0.15)}; color:${cat.color}; border:1px solid ${hexToRgba(cat.color, 0.35)}" title="點擊切換分類">${cat.name}</span>
+            <span class="text-gray-300 text-[11px] shrink-0" title="按住拖曳排序">⋮⋮</span>
+            <span class="cat-pill text-[10px] font-medium px-2 py-0.5 rounded-full cursor-pointer shrink-0" style="background:${hexToRgba(cat.color, 0.15)}; color:${cat.color}; border:1px solid ${hexToRgba(cat.color, 0.35)}" title="點擊切換分類">${cat.name}</span>
             <input type="text" value="${String(item.label).replace(/"/g, '&quot;')}" title="點擊直接修改名稱" class="inline-name-input flex-1 min-w-[100px] bg-transparent border-b border-transparent hover:border-[color:var(--line)] focus:border-[color:var(--ink)] text-[12px] font-medium outline-none py-0.5 cursor-text" style="color:var(--ink)"/>
           </div>
         </td>
@@ -704,7 +711,10 @@ export function renderReserve(onCommit) {
         </td>
       </tr>`);
 
+      // 直接點擊名稱即時編輯與存檔
       const nameInput = tr.querySelector('.inline-name-input');
+      nameInput.addEventListener('mousedown', e => e.stopPropagation());
+      nameInput.addEventListener('click', e => e.stopPropagation());
       nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') nameInput.blur(); });
       nameInput.addEventListener('change', () => {
         const newName = nameInput.value.trim();
@@ -716,7 +726,9 @@ export function renderReserve(onCommit) {
         }
       });
 
-      tr.querySelector('.cat-pill').addEventListener('click', e => {
+      const pill = tr.querySelector('.cat-pill');
+      pill.addEventListener('mousedown', e => e.stopPropagation());
+      pill.addEventListener('click', e => {
         e.stopPropagation();
         const list = getCategoryList('plan');
         const idx = list.findIndex(x => x.id === cat.id);
@@ -725,18 +737,19 @@ export function renderReserve(onCommit) {
         saveState();
       });
 
-      tr.querySelector('.use-plan-btn').addEventListener('click', e => {
+      const useBtn = tr.querySelector('.use-plan-btn');
+      useBtn.addEventListener('mousedown', e => e.stopPropagation());
+      useBtn.addEventListener('click', e => {
         e.stopPropagation();
         openUsePlanModal(item, accumulatedTotal, renderPlanTable);
       });
 
-      const handle = tr.querySelector('.drag-handle');
-      attachTableRowDrag(tr, handle, 'plan', item.id, planTbody, renderPlanTable);
+      attachTableRowDrag(tr, 'plan', item.id, planTbody, renderPlanTable);
       planTbody.appendChild(tr);
     });
 
     planTbody.appendChild(el(`<tr class="border-t" style="border-color:var(--line)">
-      <td colspan="2" class="py-2 text-[12px] font-semibold pl-6">計畫累積總資產</td>
+      <td colspan="2" class="py-2 text-[12px] font-semibold pl-5">計畫累積總資產</td>
       <td class="py-2 text-[13px] font-mono font-bold text-right pr-4" style="color:var(--gold)">NT$ ${grandTotal.toLocaleString()}</td>
       <td></td>
     </tr>`));
