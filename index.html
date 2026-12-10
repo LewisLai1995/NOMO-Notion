@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NOMO.notion</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='28' fill='%233B4A5A'/><path d='M50 32 C80 32 94 48 94 66 C94 84 76 88 50 88 C24 88 6 84 6 66 C6 48 20 32 50 32 Z' fill='%23F6F3EC' opacity='0.25'/><path d='M30 44 H38 M62 44 H70' stroke='%232B2A28' stroke-width='4' stroke-linecap='round'/><circle cx='34' cy='56' r='4.5' fill='%232B2A28'/><circle cx='66' cy='56' r='4.5' fill='%232B2A28'/><ellipse cx='50' cy='64' rx='4' ry='2.5' fill='%232B2A28'/><path d='M44 72 Q50 77 56 72' stroke='%232B2A28' stroke-width='3' stroke-linecap='round' fill='none'/></svg>">
+
+  <!-- 外部依賴套件 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700;900&family=Noto+Sans+TC:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- 獨立樣式表 -->
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body class="paper-texture min-h-screen">
+  <!-- Auth 驗證中遮罩 -->
+  <div id="auth-loading-overlay">
+    <div class="font-display font-bold text-[18px] mb-2" style="color:var(--ink)">NOMO.notion</div>
+    <div class="text-[11px] font-mono tracking-widest text-gray-400">LOADING...</div>
+  </div>
+
+  <div id="app" class="flex min-h-screen">
+    <aside class="w-[220px] shrink-0 border-r flex flex-col justify-between py-6 px-4 sticky top-0 h-screen overflow-y-auto scrollbar-thin" style="border-color:var(--line);">
+      <div>
+        <div class="flex items-center gap-2 px-2 mb-8">
+          <svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M15 3 L27 15 L15 27 L3 15 Z" stroke="var(--ink)" stroke-width="1.6"/><circle cx="15" cy="15" r="4" stroke="var(--ink)" stroke-width="1.6"/></svg>
+          <div><div class="font-display font-bold text-[16px] leading-none">NOMO.notion</div></div>
+        </div>
+        <nav class="flex flex-col gap-1" id="nav"></nav>
+      </div>
+
+      <!-- 登入狀態與底部標語 -->
+      <div class="px-2">
+        <div class="text-[10px] font-mono tracking-widest mb-2" style="color:var(--ink-soft);">今日 · <span id="todayLabel"></span></div>
+        <div class="rounded-lg p-3 text-[11px] leading-relaxed" style="background:var(--paper-deep);color:var(--ink-soft);">展覽是時間的藝術，行事是時間的紀律。</div>
+        <div id="auth-section">
+          <button id="login-btn" class="text-[10px] font-mono tracking-widest mb-2 mt-3" style="color:var(--ink-soft);">登入</button>
+          <div id="user-info" style="display: none; align-items: center; gap: 10px;">
+            <span id="user-name" class="text-[10px] font-mono tracking-widest mb-2 mt-3" style="color:var(--ink-soft);"></span>
+            <button id="logout-btn" class="text-[10px] font-mono tracking-widest mb-2 mt-3 ml-30" style="color:var(--ink-soft);">登出</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="flex-1 min-w-0 relative h-screen overflow-y-auto scrollbar-thin">
+      <div id="view" class="p-8 max-w-[1180px] mx-auto"></div>
+    </main>
+  </div>
+
+  <!-- 模組化應用程式入口 -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
