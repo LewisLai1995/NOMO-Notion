@@ -1,664 +1,519 @@
-import { state, latestPeriod, findOpenPeriod, nextBiweeklyDate } from '../state.js';
-import { el, diffDays, uid, contrastText, todayISO } from '../utils.js';
-import { openModal, closeModal, agentPageHeader } from './components.js';
+import { state, latestPeriod, findOpenPeriod, sumEffective, sumPhase, itemsInPeriod, nextBiweeklyDate } from '../state.js';
+import { el, fmt, diffDays, uid, contrastText, hexToRgba, FINANCE_DIFF_FORMULA, todayISO } from '../utils.js';
+import { saveState } from '../firebase.js';
+import { openModal, closeModal, confirmModal, alertModal, agentPageHeader } from './components.js';
 import { sendLineNotification } from '../integrations.js';
 
-const SVG = {
-  wallet: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>`,
-  trendUp: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`,
-  scale: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="m5 7-3 7h6l-3-7Z"/><path d="m19 7-3 7h6l-3-7Z"/></svg>`,
-  piggy: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5Z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><circle cx="16" cy="11" r="1"/></svg>`,
-  calendar: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>`,
-  pocket: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v6a8 8 0 0 1-16 0V4Z"/><line x1="12" x2="12" y1="18" y2="22"/></svg>`,
-  edit: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
-  up: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`,
-  down: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
-  plus: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
-  minus: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`,
-  trash: `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
-  checkCircle: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`
-};
+function buildFinanceSectionEditor(wrap, group, title, sColor, inputs, pendingNew, valueForItem) {
+  const head = el(`<div class="mt-4 mb-2">
+    <div class="flex items-center justify-between"><span class="text-[11px] font-mono tracking-widest" style="color:${sColor}">${title}</span><button type="button" class="add-btn text-[11px] shrink-0 ml-3 font-medium" style="color:${sColor}">＋ 新增名目</button></div>
+    <div class="stat-calc-bar stat-bar-${group} text-[11px] font-mono mt-1 px-2.5 py-1 rounded bg-gray-50 border flex items-center justify-between" style="border-color:var(--line); color:var(--ink-soft)"><span>計算中...</span></div>
+  </div>`);
+  wrap.appendChild(head);
 
-const INCOME_SOURCES = {
-  salary: '薪資',
-  bonus: '獎金',
-  coins: '零錢存入',
-  dividend: '股票配息',
-  interest: '銀行利息',
-  other: '其他收入'
-};
+  const rowsWrap = el(`<div class="section-rows-${group}"></div>`);
+  wrap.appendChild(rowsWrap);
 
-function ensureFinanceModel() {
-  state.finance ??= {};
-  const F = state.finance;
-  F.periods ??= [];
-  F.settings ??= { usStockTarget: 3000, usStockDay: 9, settlementDay: 18 };
-
-  if (!Array.isArray(F.pockets) || F.pockets.length === 0) {
-    F.pockets = [
-      { id: 'pk_fubon_atm', name: '第一銀行日常提款（8,000）', kind: 'expense', estAmount: 8000, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_cathay_cc', name: '國泰信用卡費預留', kind: 'expense', estAmount: 0, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_friend_loan', name: '轉帳朋友：還款支出', kind: 'expense', estAmount: 6000, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_friend_furn', name: '轉帳朋友：家具維護', kind: 'expense', estAmount: 2000, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_friend_joint', name: '轉帳朋友：共同投資帳戶', kind: 'expense', estAmount: 4000, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_us_dca', name: '美股定期定額保留（9號扣3,000）', kind: 'expense', estAmount: 3100, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_emerg', name: '緊急備用金', kind: 'plan', estAmount: 0, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_travel', name: '旅遊基金', kind: 'plan', estAmount: 0, actualAmount: null, balance: 0, logs: [] },
-      { id: 'pk_study', name: '進修課程學費分期預留', kind: 'plan', estAmount: 0, actualAmount: null, balance: 0, logs: [] }
-    ];
-  } else {
-    F.pockets.forEach(p => {
-      p.kind ??= 'expense';
-      p.estAmount = Number(p.estAmount) || 0;
-      p.actualAmount = p.actualAmount == null ? null : Number(p.actualAmount);
-      p.balance = Number(p.balance) || 0;
-      p.logs ??= [];
+  state.finance[group].forEach(item => {
+    const lastVal = valueForItem(item);
+    const defaultInpVal = (lastVal != null && !isNaN(lastVal)) ? lastVal : 0;
+    const row = el(`<div class="flex items-center justify-between gap-2 text-[12px] mb-2">
+      <span style="color:var(--ink-soft)" class="truncate min-w-0 flex-1 font-medium">${item.label}</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 border text-gray-500">上次: ${lastVal != null ? 'NT$ ' + lastVal.toLocaleString() : '—'}</span>
+        <input type="number" value="${defaultInpVal}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
+        <button type="button" class="del-item-btn text-[14px] font-bold px-1" style="color:var(--danger)">×</button>
+      </div>
+    </div>`);
+    const numInput = row.querySelector('input');
+    inputs[group][item.id] = numInput;
+    numInput.addEventListener('input', () => { if (window.updateModalLiveCalc) window.updateModalLiveCalc(); });
+    row.querySelector('.del-item-btn').addEventListener('click', () => {
+      state.finance[group] = state.finance[group].filter(x => x.id !== item.id);
+      delete inputs[group][item.id];
+      row.remove();
+      if (window.updateModalLiveCalc) window.updateModalLiveCalc();
     });
-  }
+    rowsWrap.appendChild(row);
+  });
 
-  F.periods.forEach(pr => {
-    pr.incomes ??= [];
-    pr.settledSaved ??= 0;
+  head.querySelector('.add-btn').addEventListener('click', () => {
+    const row = el(`<div class="flex items-center justify-between gap-2 text-[12px] mb-2">
+      <input type="text" placeholder="項目名稱" class="flex-1 min-w-0 border-b bg-transparent text-[12px] outline-none py-0.5" style="border-color:var(--line)"/>
+      <div class="flex items-center gap-2 shrink-0">
+        <input type="number" value="0" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
+        <button type="button" class="del-new-btn text-[14px] font-bold px-1" style="color:var(--danger)">×</button>
+      </div>
+    </div>`);
+    const [labelInput, amountInput] = row.querySelectorAll('input');
+    const entry = { label: '', input: amountInput };
+    labelInput.addEventListener('input', () => { entry.label = labelInput.value.trim(); });
+    pendingNew[group].push(entry);
+    amountInput.addEventListener('input', () => { if (window.updateModalLiveCalc) window.updateModalLiveCalc(); });
+    row.querySelector('.del-new-btn').addEventListener('click', () => { pendingNew[group] = pendingNew[group].filter(x => x !== entry); row.remove(); if (window.updateModalLiveCalc) window.updateModalLiveCalc(); });
+    rowsWrap.appendChild(row);
+    requestAnimationFrame(() => labelInput.focus());
   });
 }
 
-function getDateSafe(val) {
-  return val || todayISO() || state.todayISO || '';
-}
-
-function periodIncomeSum(period) {
-  return (period?.incomes || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
-}
-
-function expensePockets() {
-  return state.finance.pockets.filter(p => p.kind === 'expense');
-}
-
-function planPockets() {
-  return state.finance.pockets.filter(p => p.kind === 'plan');
-}
-
-function movePocket(pocketId, delta) {
-  const list = state.finance.pockets;
-  const idx = list.findIndex(p => p.id === pocketId);
-  if (idx < 0) return;
-  const targetIdx = idx + delta;
-  if (targetIdx < 0 || targetIdx >= list.length) return;
-  [list[idx], list[targetIdx]] = [list[targetIdx], list[idx]];
-}
-
-// --- 彈窗 1：月初（1-7號）收入登記與口袋分配 ---
-function openFirstReviewModal(periodToEdit, onCommit) {
-  ensureFinanceModel();
+function openFirstReviewModal(onCommit) {
   const color = state.theme.finance;
-  const isNew = !periodToEdit;
-  const period = periodToEdit || {
-    id: 'pr' + uid(),
-    month: getDateSafe('').slice(0, 7),
-    firstDate: getDateSafe(''),
-    secondDate: null,
-    incomes: [{ id: 'inc' + uid(), source: 'salary', label: '本月薪資', amount: 0 }],
-    settledSaved: 0
+  const inputs = { bank: {}, expense: {}, plan: {} };
+  const pendingNew = { bank: [], expense: [], plan: [] };
+  const wrap = el(`<div>
+    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">第一次盤點（發薪日：預算劃撥）</div>
+    <p class="text-[12px] mb-4" style="color:var(--ink-soft)">薪水進帳，預留卡費與常態支出，剩餘資金劃撥至計畫儲蓄與日常零用。</p>
+    <label class="text-[12px] block" style="color:var(--ink-soft)">盤點日期</label>
+  </div>`);
+
+  const dateInput = el(`<input type="date" value="${todayISO()}" class="w-full mt-1 mb-4 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>`);
+  wrap.appendChild(dateInput);
+
+  window.updateModalLiveCalc = () => {
+    const getSum = g => [...wrap.querySelectorAll(`.section-rows-${g} input[type="number"]`)].reduce((s, inp) => s + (parseFloat(inp.value) || 0), 0);
+    const sumA = getSum('bank'), sumB = getSum('expense'), sumC = getSum('plan');
+    const barA = wrap.querySelector('.stat-bar-bank'), barB = wrap.querySelector('.stat-bar-expense'), barC = wrap.querySelector('.stat-bar-plan');
+    if (barA) barA.innerHTML = `<span>現有金流總額 (A)</span><span class="font-bold font-mono">NT$ ${sumA.toLocaleString()}</span>`;
+    if (barB) barB.innerHTML = `<span>預留常態支出 (B)</span><span class="font-bold font-mono">NT$ ${sumB.toLocaleString()}</span>`;
+    if (barC) barC.innerHTML = `<span>可分配餘額 (A − B)</span><span class="font-bold font-mono">NT$ ${(sumA - sumB).toLocaleString()}</span>`;
   };
-  period.incomes ??= [];
 
-  const workingIncomes = period.incomes.map(x => ({ ...x }));
-  if (workingIncomes.length === 0) {
-    workingIncomes.push({ id: 'inc' + uid(), source: 'salary', label: '本月薪資', amount: 0 });
-  }
+  const prev = latestPeriod();
+  buildFinanceSectionEditor(wrap, 'bank', 'A．可運用現金流', 'var(--sage)', inputs, pendingNew, item => prev && item.first ? item.first[prev.id] : null);
+  buildFinanceSectionEditor(wrap, 'expense', 'B．預留常態性支出', color, inputs, pendingNew, item => prev && item.first ? item.first[prev.id] : null);
+  buildFinanceSectionEditor(wrap, 'plan', 'C．計畫性支出', 'var(--gold)', inputs, pendingNew, item => prev && item.first ? item.first[prev.id] : null);
 
-  const workingEst = {};
-  state.finance.pockets.forEach(p => {
-    workingEst[p.id] = Number(p.estAmount) || 0;
+  const footer = el(`<div class="flex justify-end gap-2 mt-4"><button id="rvCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button><button id="rvSubmit" class="text-[13px] px-4 py-2 rounded-lg" style="background:${color};color:${contrastText(color)}">送出第一次盤點</button></div>`);
+  wrap.appendChild(footer);
+
+  footer.querySelector('#rvCancel').addEventListener('click', closeModal);
+  footer.querySelector('#rvSubmit').addEventListener('click', () => {
+    const period = { id: 'pr' + uid(), month: (dateInput.value || state.todayISO).slice(0, 7), firstDate: dateInput.value || state.todayISO, secondDate: null };
+    state.finance.periods.push(period);
+    ['bank', 'expense', 'plan'].forEach(group => {
+      state.finance[group].forEach(item => { const inp = inputs[group][item.id]; if (inp && inp.value !== '') item.first[period.id] = parseFloat(inp.value) || 0; });
+      pendingNew[group].forEach(entry => { if (entry.label) state.finance[group].push({ id: 'x' + uid(), label: entry.label, first: { [period.id]: parseFloat(entry.input.value) || 0 }, second: {} }); });
+    });
+    closeModal();
+    if (onCommit) onCommit();
   });
 
+  openModal(wrap, null, true);
+  window.updateModalLiveCalc();
+}
+
+function openSecondReviewModal(period, onCommit) {
+  const color = state.theme.finance;
+  const inputs = { bank: {}, expense: {}, plan: {} };
   const wrap = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">${isNew ? '月初發薪日分配（1–7 號）' : '編輯本月收入與口袋分配'}</div>
-    <p class="text-[12px] mb-3" style="color:var(--ink-soft)">登記薪資、獎金、零錢或配息/利息，分配各口袋與計畫，最後留出美股定期定額預留（建議 3,100 左右）。</p>
-    <label class="text-[12px] block mb-3" style="color:var(--ink-soft)">盤點日期
-      <input type="date" id="rvDate" value="${period.firstDate || getDateSafe('')}" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>
+    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">第二次盤點（檢視實際花費）</div>
+    <p class="text-[12px] mb-4" style="color:var(--ink-soft)">填入當下存款與卡費實繳金額，檢視本期省下的花費。</p>
+  </div>`);
+  const dateInput = el(`<input type="date" value="${period.secondDate || state.todayISO}" class="w-full mt-1 mb-4 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>`);
+  wrap.appendChild(dateInput);
+
+  ['bank', 'expense', 'plan'].forEach(group => {
+    const titles = { bank: 'A．當下實質金流', expense: 'B．實際花費', plan: 'C．計畫性支出' };
+    wrap.appendChild(el(`<div class="mt-3 mb-1 text-[11px] font-mono tracking-widest" style="color:${color}">${titles[group]}</div>`));
+    itemsInPeriod(group, period.id).forEach(item => {
+      const fVal = item.first[period.id];
+      const sVal = item.second[period.id];
+      const row = el(`<div class="flex items-center gap-2 text-[12px] mb-1.5">
+        <span class="flex-1 truncate">${item.label}</span>
+        <span class="w-16 text-right font-mono text-gray-400">${fVal == null ? '—' : fVal.toLocaleString()}</span>
+        <input type="number" value="${sVal == null ? (fVal || 0) : sVal}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
+      </div>`);
+      inputs[group][item.id] = row.querySelector('input');
+      wrap.appendChild(row);
+    });
+  });
+
+  const footer = el(`<div class="flex justify-end gap-2 mt-4"><button id="rvCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button><button id="rvSubmit" class="text-[13px] px-4 py-2 rounded-lg" style="background:${color};color:${contrastText(color)}">送出第二次盤點</button></div>`);
+  wrap.appendChild(footer);
+  footer.querySelector('#rvCancel').addEventListener('click', closeModal);
+  footer.querySelector('#rvSubmit').addEventListener('click', () => {
+    period.secondDate = dateInput.value || state.todayISO;
+    ['bank', 'expense', 'plan'].forEach(group => {
+      state.finance[group].forEach(item => { const inp = inputs[group][item.id]; if (inp && inp.value !== '') item.second[period.id] = parseFloat(inp.value) || 0; });
+    });
+    closeModal();
+
+    const lineConfig = state.integrations.find(it => it.id === 'line');
+    if (lineConfig && lineConfig.notifySettings && lineConfig.notifySettings.financeCompletedNotify !== false) {
+      const nickFinance = (state.nicknames && state.nicknames.finance) || "諾米";
+      const firstBankSum = itemsInPeriod('bank', period.id).reduce((s, it) => s + (it.first[period.id] || 0), 0);
+      const expenseEff = sumEffective('expense', period.id);
+      const firstExpenseSum = itemsInPeriod('expense', period.id).reduce((s, it) => s + (it.first[period.id] || 0), 0);
+      const secondExpenseSum = sumPhase('expense', period.id, 'second');
+      const savedMoney = firstExpenseSum - secondExpenseSum;
+      sendLineNotification(`💰 ${nickFinance}資產盤點簡報\n・總收入：NT$ ${firstBankSum.toLocaleString()}\n・總支出：NT$ ${expenseEff.toLocaleString()}\n・預算損益：${savedMoney >= 0 ? '+' : ''}NT$ ${savedMoney.toLocaleString()}`);
+    }
+
+    if (onCommit) onCommit();
+  });
+
+  openModal(wrap, null, true);
+}
+
+// ============================================================
+// 動用計畫口袋資金 Modal（即時局部更新卡片，不重整畫面）
+// ============================================================
+function openUsePlanModal(item, accumulatedTotal, onPartialRefresh) {
+  const color = state.theme.finance;
+  const form = el(`<div>
+    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">使用計畫口袋資金</div>
+    <p class="text-[12px] mb-4" style="color:var(--ink-soft)">項目：「${item.label}」 · 目前累計 NT$ <span class="font-mono font-bold" style="color:var(--ink)">${accumulatedTotal.toLocaleString()}</span></p>
+    <label class="text-[12px] block mb-2" style="color:var(--ink-soft)">本次動用金額
+      <div class="flex gap-2 mt-1">
+        <input id="useAmtInput" type="number" placeholder="請輸入金額" min="1" max="${accumulatedTotal}" class="flex-1 border rounded-lg px-3 py-2 text-[13px] font-mono" style="border-color:var(--line)"/>
+        <button type="button" id="btnUseAll" class="text-[12px] px-3 py-2 rounded-lg border shrink-0 font-medium hover:bg-gray-50" style="border-color:var(--line);color:var(--ink)">全額動用 (${accumulatedTotal.toLocaleString()})</button>
+      </div>
     </label>
-    <div class="flex items-center justify-between mt-3 mb-1.5">
-      <span class="text-[11px] font-mono tracking-widest" style="color:var(--sage)">A．本月收入來源</span>
-      <button type="button" id="addIncBtn" class="text-[11px] font-medium" style="color:var(--sage)">＋ 新增收入筆數</button>
-    </div>
-    <div id="incRows" class="space-y-2 mb-3"></div>
-    <div id="liveSummaryBox" class="p-3 rounded-lg border text-[12px] font-mono mb-4 space-y-1" style="border-color:var(--line); background:rgba(0,0,0,0.02)"></div>
-    <div class="text-[11px] font-mono tracking-widest mb-2" style="color:${color}">B．支出／預留口袋分配</div>
-    <div id="expAllocRows" class="space-y-2 mb-4"></div>
-    <div class="text-[11px] font-mono tracking-widest mb-2" style="color:var(--gold)">C．本月計畫口袋分配（分配後會加進各計畫存量）</div>
-    <div id="planAllocRows" class="space-y-2 mb-4"></div>
-    <div class="flex justify-end gap-2 pt-2 border-t" style="border-color:var(--line)">
-      <button type="button" id="rvCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button>
-      <button type="button" id="rvSubmit" class="text-[13px] px-4 py-2 rounded-lg font-medium" style="background:${color};color:${contrastText(color)}">確認儲存分配</button>
+    <div id="usePlanErr" class="text-[12px] mb-2 hidden" style="color:#B23A3A">請輸入大於 0 的有效金額。</div>
+    <div class="flex justify-end gap-2 mt-5">
+      <button id="useCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button>
+      <button id="useSubmit" class="text-[13px] px-4 py-2 rounded-lg font-medium" style="background:${color};color:${contrastText(color)}">確認扣抵</button>
     </div>
   </div>`);
 
-  const incRowsEl = wrap.querySelector('#incRows');
-  const expAllocEl = wrap.querySelector('#expAllocRows');
-  const planAllocEl = wrap.querySelector('#planAllocRows');
-  const summaryBox = wrap.querySelector('#liveSummaryBox');
+  const amtInput = form.querySelector('#useAmtInput');
+  const errDiv = form.querySelector('#usePlanErr');
+  form.querySelector('#btnUseAll').addEventListener('click', () => { amtInput.value = accumulatedTotal; errDiv.classList.add('hidden'); });
+  form.querySelector('#useCancel').addEventListener('click', closeModal);
 
-  const recalc = () => {
-    const incTotal = workingIncomes.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-    const expTotal = expensePockets().reduce((s, p) => s + (Number(workingEst[p.id]) || 0), 0);
-    const planTotal = planPockets().reduce((s, p) => s + (Number(workingEst[p.id]) || 0), 0);
-    const net = incTotal - expTotal - planTotal;
+  form.querySelector('#useSubmit').addEventListener('click', () => {
+    const useVal = parseFloat(amtInput.value);
+    if (isNaN(useVal) || useVal <= 0 || useVal > accumulatedTotal) {
+      errDiv.textContent = `請輸入 1 至 ${accumulatedTotal.toLocaleString()} 之間的有效金額。`;
+      errDiv.classList.remove('hidden');
+      return;
+    }
 
-    summaryBox.innerHTML = `
-      <div class="flex justify-between"><span>本月收入合計</span><span class="font-bold" style="color:var(--sage)">NT$ ${incTotal.toLocaleString()}</span></div>
-      <div class="flex justify-between"><span>支出/預留口袋合計</span><span>NT$ ${expTotal.toLocaleString()}</span></div>
-      <div class="flex justify-between"><span>計畫口袋分配合計</span><span>NT$ ${planTotal.toLocaleString()}</span></div>
-      <div class="flex justify-between pt-1 border-t" style="border-color:var(--line)">
-        <span>分配後剩餘差額（正為餘額，負為超配）</span>
-        <span class="font-bold" style="color:${net >= 0 ? 'var(--good)' : 'var(--danger)'}">${net >= 0 ? '+' : ''}NT$ ${net.toLocaleString()}</span>
+    if (useVal >= accumulatedTotal) {
+      state.finance.plan = state.finance.plan.filter(x => x.id !== item.id);
+    } else {
+      let remain = useVal;
+      const sortedPeriods = [...state.finance.periods].sort((a, b) => new Date(b.firstDate) - new Date(a.firstDate));
+      for (const p of sortedPeriods) {
+        if (remain <= 0) break;
+        const key = (item.second && item.second[p.id] != null) ? 'second' : 'first';
+        const curVal = item[key][p.id] || 0;
+        if (curVal > 0) {
+          if (curVal >= remain) { item[key][p.id] = curVal - remain; remain = 0; }
+          else { remain -= curVal; item[key][p.id] = 0; }
+        }
+      }
+    }
+
+    closeModal();
+    saveState(); // 背景存檔
+    if (onPartialRefresh) onPartialRefresh(); // 僅局部刷新計畫口袋卡片
+  });
+
+  openModal(form);
+}
+
+// ============================================================
+// 🖱️ 支援原生滑鼠拖曳排序（Drag & Drop）+ 即時局部渲染的核心元件
+// ============================================================
+function attachPocketDragAndDrop(cardEl, groupKey, itemId, containerEl, reRenderGroupFn) {
+  cardEl.setAttribute('draggable', 'true');
+
+  cardEl.addEventListener('dragstart', e => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', JSON.stringify({ groupKey, itemId }));
+    // 延遲加上拖曳中半透明樣式，確保拖曳快照清晰
+    requestAnimationFrame(() => cardEl.classList.add('pocket-dragging'));
+  });
+
+  cardEl.addEventListener('dragend', () => {
+    cardEl.classList.remove('pocket-dragging');
+    containerEl.querySelectorAll('.pocket-drag-over').forEach(el => el.classList.remove('pocket-drag-over'));
+  });
+
+  cardEl.addEventListener('dragover', e => {
+    e.preventDefault(); // 允許放置
+    e.dataTransfer.dropEffect = 'move';
+    if (!cardEl.classList.contains('pocket-dragging')) {
+      cardEl.classList.add('pocket-drag-over');
+    }
+  });
+
+  cardEl.addEventListener('dragleave', () => {
+    cardEl.classList.remove('pocket-drag-over');
+  });
+
+  cardEl.addEventListener('drop', e => {
+    e.preventDefault();
+    cardEl.classList.remove('pocket-drag-over');
+
+    let payload;
+    try {
+      payload = JSON.parse(e.dataTransfer.getData('text/plain'));
+    } catch {
+      return;
+    }
+
+    // 僅允許同一個口袋區塊內互相調換順序
+    if (!payload || payload.groupKey !== groupKey || payload.itemId === itemId) return;
+
+    const list = state.finance[groupKey];
+    const fromIdx = list.findIndex(x => x.id === payload.itemId);
+    const toIdx = list.findIndex(x => x.id === itemId);
+
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    // 交換 / 插入陣列順序
+    const [movedItem] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, movedItem);
+
+    // 1. 僅局部即時重新渲染該區塊卡片（不重整整個畫面！）
+    reRenderGroupFn();
+
+    // 2. 背景同步至 Firebase 雲端資料庫
+    saveState();
+  });
+}
+
+// ============================================================
+// 渲染：支出口袋卡片區（區塊 B）
+// ============================================================
+function buildExpensePocketsSection(latest, color) {
+  const section = el(`<div class="mb-8">
+    <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+      <div>
+        <div class="text-[11px] font-mono tracking-widest" style="color:${color}">EXPENSE POCKETS · 區塊 B</div>
+        <h2 class="font-display font-bold text-[18px]" style="color:var(--ink)">支出口袋（常態與卡費預留）</h2>
       </div>
-    `;
-  };
+      <div class="text-[11px] flex items-center gap-1.5 px-2.5 py-1 rounded-full border bg-white" style="border-color:var(--line);color:var(--ink-soft)">
+        <span>✋ 按住卡片可自由拖曳調整順序</span>
+      </div>
+    </div>
+    <div id="expenseCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>`);
 
-  const renderIncomes = () => {
-    incRowsEl.innerHTML = '';
-    workingIncomes.forEach(inc => {
-      const optionsHtml = Object.entries(INCOME_SOURCES)
-        .map(([k, v]) => `<option value="${k}" ${inc.source === k ? 'selected' : ''}>${v}</option>`)
-        .join('');
-      const row = el(`<div class="flex items-center gap-2 text-[12px]">
-        <select class="border rounded px-2 py-1.5 text-[12px]" style="border-color:var(--line)">${optionsHtml}</select>
-        <input type="text" value="${inc.label || ''}" placeholder="備註（如：12月薪資/年終）" class="flex-1 min-w-0 border rounded px-2 py-1.5 text-[12px]" style="border-color:var(--line)"/>
-        <input type="number" value="${inc.amount || 0}" class="w-28 border rounded px-2 py-1.5 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
-        <button type="button" class="del-inc px-1.5 py-1" style="color:var(--danger)" title="刪除">${SVG.trash}</button>
-      </div>`);
-      const [sel, lblInp, amtInp] = row.querySelectorAll('select, input');
-      sel.addEventListener('change', () => { inc.source = sel.value; if (!lblInp.value.trim()) lblInp.value = INCOME_SOURCES[sel.value]; });
-      lblInp.addEventListener('input', () => { inc.label = lblInp.value.trim(); });
-      amtInp.addEventListener('input', () => { inc.amount = parseFloat(amtInp.value) || 0; recalc(); });
-      row.querySelector('.del-inc').addEventListener('click', () => {
-        const idx = workingIncomes.findIndex(x => x.id === inc.id);
-        if (idx >= 0) workingIncomes.splice(idx, 1);
-        renderIncomes();
-        recalc();
-      });
-      incRowsEl.appendChild(row);
-    });
-  };
+  const grid = section.querySelector('#expenseCardsGrid');
 
-  const renderPocketAllocList = (container, list) => {
-    container.innerHTML = '';
-    list.forEach(p => {
-      const row = el(`<div class="flex items-center justify-between gap-2 text-[12px] py-1 border-b" style="border-color:var(--line)">
-        <span class="truncate flex-1 font-medium">${p.name}</span>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <span class="text-[11px]" style="color:var(--ink-soft)">NT$</span>
-          <input type="number" value="${workingEst[p.id] ?? 0}" class="w-28 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
+  const renderExpenseCards = () => {
+    grid.innerHTML = '';
+    const items = state.finance.expense || [];
+
+    if (!items.length) {
+      grid.appendChild(el(`<div class="col-span-full card rounded-xl p-6 text-center text-[13px]" style="color:var(--ink-soft)">尚未建立任何支出口袋，請點擊上方「發薪預算劃撥」新增項目。</div>`));
+      return;
+    }
+
+    const diffFn = FINANCE_DIFF_FORMULA.expense;
+
+    items.forEach(item => {
+      const f = item.first ? item.first[latest.id] : null;
+      const s = item.second ? item.second[latest.id] : null;
+      const hasBoth = f != null && s != null;
+      const diff = hasBoth ? diffFn(f, s) : null;
+      const effVal = s != null ? s : (f != null ? f : 0);
+
+      // 進度比例計算（二盤實繳 / 一盤預估）
+      const ratio = (f && f > 0 && s != null) ? Math.min(100, Math.round((s / f) * 100)) : (f != null ? 100 : 0);
+      const isOver = diff != null && diff < 0;
+
+      const badgeHtml = diff == null
+        ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">待二盤實繳</span>`
+        : (diff >= 0
+            ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold" style="background:#E7EBE2;color:var(--good)">省下 +${diff.toLocaleString()}</span>`
+            : `<span class="text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold" style="background:#FDECEC;color:var(--danger)">超支 ${diff.toLocaleString()}</span>`);
+
+      const card = el(`<div class="card rounded-xl p-4 flex flex-col justify-between cursor-grab active:cursor-grabbing select-none transition-all" style="border-top: 3px solid ${isOver ? 'var(--danger)' : color};">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-gray-300 text-[12px] shrink-0" title="拖曳排序">⋮⋮</span>
+              <span class="font-display font-bold text-[15px] truncate" style="color:var(--ink)">${item.label}</span>
+            </div>
+            ${badgeHtml}
+          </div>
+
+          <div class="mb-3">
+            <div class="text-[10px] font-mono" style="color:var(--ink-soft)">${s != null ? '二盤實際支出' : '一盤預留預算'}</div>
+            <div class="text-[20px] font-mono font-bold" style="color:${isOver ? 'var(--danger)' : 'var(--ink)'}">NT$ ${effVal.toLocaleString()}</div>
+          </div>
+        </div>
+
+        <div>
+          <!-- 視覺化預算消耗條 -->
+          <div class="w-full h-1.5 rounded-full mb-2.5 overflow-hidden" style="background:var(--paper-deep)">
+            <div class="h-1.5 rounded-full transition-all duration-300" style="width:${ratio}%; background:${isOver ? 'var(--danger)' : color};"></div>
+          </div>
+
+          <div class="flex items-center justify-between text-[11px] font-mono pt-2 border-t" style="border-color:var(--line); color:var(--ink-soft)">
+            <span>預估：${f != null ? f.toLocaleString() : '—'}</span>
+            <span>實繳：${s != null ? s.toLocaleString() : '—'}</span>
+          </div>
         </div>
       </div>`);
-      const inp = row.querySelector('input');
-      inp.addEventListener('input', () => { workingEst[p.id] = parseFloat(inp.value) || 0; recalc(); });
-      container.appendChild(row);
+
+      attachPocketDragAndDrop(card, 'expense', item.id, grid, renderExpenseCards);
+      grid.appendChild(card);
     });
   };
 
-  renderIncomes();
-  renderPocketAllocList(expAllocEl, expensePockets());
-  renderPocketAllocList(planAllocEl, planPockets());
-  recalc();
+  renderExpenseCards();
+  return section;
+}
 
-  wrap.querySelector('#addIncBtn').addEventListener('click', () => {
-    workingIncomes.push({ id: 'inc' + uid(), source: 'bonus', label: '獎金／其他', amount: 0 });
-    renderIncomes();
-    recalc();
-  });
+// ============================================================
+// 渲染：計畫口袋獨立卡片區（區塊 C，完全與支出口袋分離）
+// ============================================================
+function buildPlanPocketsSection(latest) {
+  const goldColor = 'var(--gold)';
+  const section = el(`<div class="mb-8 pt-6 border-t" style="border-color:var(--line)">
+    <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+      <div>
+        <div class="text-[11px] font-mono tracking-widest" style="color:${goldColor}">PLAN POCKETS · 區塊 C（獨立儲蓄與目標）</div>
+        <h2 class="font-display font-bold text-[18px]" style="color:var(--ink)">計畫口袋（專款專用累積池）</h2>
+      </div>
+      <div class="text-[11px] flex items-center gap-1.5 px-2.5 py-1 rounded-full border bg-white" style="border-color:var(--line);color:var(--ink-soft)">
+        <span>✋ 按住卡片可自由拖曳調整順序</span>
+      </div>
+    </div>
+    <div id="planCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>`);
 
-  wrap.querySelector('#rvCancel').addEventListener('click', closeModal);
-  wrap.querySelector('#rvSubmit').addEventListener('click', () => {
-    const d = getDateSafe(wrap.querySelector('#rvDate').value);
-    period.firstDate = d;
-    period.month = d.slice(0, 7);
-    period.incomes = workingIncomes.filter(x => (Number(x.amount) || 0) !== 0 || (x.label && x.label.trim() !== ''));
+  const grid = section.querySelector('#planCardsGrid');
 
-    const prevEstMap = {};
-    state.finance.pockets.forEach(p => {
-      prevEstMap[p.id] = Number(p.estAmount) || 0;
-      p.estAmount = Number(workingEst[p.id]) || 0;
-      if (isNew) p.actualAmount = null;
-    });
+  const renderPlanCards = () => {
+    grid.innerHTML = '';
+    const items = state.finance.plan || [];
 
-    // 若是新建期別，計畫口袋直接加上本次分配金額
-    if (isNew) {
-      planPockets().forEach(p => {
-        if (p.estAmount > 0) {
-          p.balance = (Number(p.balance) || 0) + p.estAmount;
-          p.logs.unshift({ date: d, type: 'deposit', amount: p.estAmount, note: `${period.month} 月初分配` });
-        }
+    if (!items.length) {
+      grid.appendChild(el(`<div class="col-span-full card rounded-xl p-6 text-center text-[13px]" style="color:var(--ink-soft)">目前沒有計畫口袋項目，可在「發薪預算劃撥」中新增儲蓄或投資計畫。</div>`));
+      return;
+    }
+
+    items.forEach(item => {
+      // 計算跨期累積總金額
+      const accumulatedTotal = state.finance.periods.reduce((sum, p) => {
+        const sVal = item.second && item.second[p.id] != null ? item.second[p.id] : null;
+        const fVal = item.first && item.first[p.id] != null ? item.first[p.id] : null;
+        return sum + (sVal != null ? sVal : (fVal || 0));
+      }, 0);
+
+      // 本期新增提撥
+      const curF = item.first ? (item.first[latest.id] || 0) : 0;
+      const curS = item.second && item.second[latest.id] != null ? item.second[latest.id] : null;
+      const thisPeriodAdded = curS != null ? curS : curF;
+
+      const card = el(`<div class="card rounded-xl p-4 flex flex-col justify-between cursor-grab active:cursor-grabbing select-none transition-all" style="border-top: 3px solid ${goldColor}; background: linear-gradient(to bottom, #ffffff, #FDFBF7);">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-gray-300 text-[12px] shrink-0" title="拖曳排序">⋮⋮</span>
+              <span class="font-display font-bold text-[15px] truncate" style="color:var(--ink)">${item.label}</span>
+            </div>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full font-medium" style="background:${hexToRgba('#A97F2E', 0.14)};color:${goldColor}">本期 +${thisPeriodAdded.toLocaleString()}</span>
+          </div>
+
+          <div class="mb-4">
+            <div class="text-[10px] font-mono" style="color:var(--ink-soft)">口袋目前累積總額</div>
+            <div class="text-[22px] font-mono font-bold" style="color:${goldColor}">NT$ ${accumulatedTotal.toLocaleString()}</div>
+          </div>
+        </div>
+
+        <div class="pt-2.5 border-t flex items-center justify-between" style="border-color:var(--line)">
+          <span class="text-[11px]" style="color:var(--ink-soft)">專款專用資金池</span>
+          <button type="button" class="use-plan-btn text-[11px] px-3 py-1.5 rounded-lg border font-medium transition-colors hover:bg-amber-50" style="border-color:${goldColor};color:${goldColor}">動用計畫現金</button>
+        </div>
+      </div>`);
+
+      // 防止點擊按鈕時誤觸拖曳
+      const useBtn = card.querySelector('.use-plan-btn');
+      useBtn.addEventListener('mousedown', e => e.stopPropagation());
+      useBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        openUsePlanModal(item, accumulatedTotal, renderPlanCards);
       });
-      state.finance.periods.push(period);
-    }
 
-    closeModal();
-    if (onCommit) onCommit();
-  });
-
-  openModal(wrap, null, true);
-}
-
-// --- 彈窗 2：月中（18號）實際支出結算與剩餘加碼 ---
-function openMidSettlementModal(period, onCommit) {
-  ensureFinanceModel();
-  const color = state.theme.finance;
-  const expList = expensePockets();
-  const plans = planPockets();
-
-  const actualMap = {};
-  expList.forEach(p => {
-    actualMap[p.id] = p.actualAmount != null ? Number(p.actualAmount) : Number(p.estAmount) || 0;
-  });
-
-  const bonusMap = {};
-  plans.forEach(p => { bonusMap[p.id] = 0; });
-
-  const wrap = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">月中實際支出結算（約 18 號）</div>
-    <p class="text-[12px] mb-3" style="color:var(--ink-soft)">填入實際繳出或花掉的金額（例如國泰卡費），比對月初預估差額，並可把省下的錢加碼到計畫口袋。</p>
-    <label class="text-[12px] block mb-3" style="color:var(--ink-soft)">結算日期
-      <input type="date" id="settleDate" value="${period.secondDate || getDateSafe('')}" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>
-    </label>
-    <div class="text-[11px] font-mono tracking-widest mb-2" style="color:${color}">支出／預留口袋（預估 vs. 實際）</div>
-    <div id="actualList" class="space-y-2 mb-4"></div>
-    <div id="savedBox" class="p-3 rounded-lg border text-[12px] font-mono mb-4" style="border-color:var(--line); background:rgba(0,0,0,0.02)"></div>
-    <div class="text-[11px] font-mono tracking-widest mb-2" style="color:var(--gold)">剩餘現金加碼至計畫口袋</div>
-    <div id="bonusList" class="space-y-2 mb-4"></div>
-    <div class="flex justify-end gap-2 pt-2 border-t" style="border-color:var(--line)">
-      <button type="button" id="stCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button>
-      <button type="button" id="stSubmit" class="text-[13px] px-4 py-2 rounded-lg font-medium" style="background:${color};color:${contrastText(color)}">完成結算與加碼</button>
-    </div>
-  </div>`);
-
-  const actualEl = wrap.querySelector('#actualList');
-  const savedBox = wrap.querySelector('#savedBox');
-  const bonusEl = wrap.querySelector('#bonusList');
-
-  const getTotals = () => {
-    let estSum = 0;
-    let actSum = 0;
-    expList.forEach(p => {
-      estSum += Number(p.estAmount) || 0;
-      actSum += Number(actualMap[p.id]) || 0;
+      attachPocketDragAndDrop(card, 'plan', item.id, grid, renderPlanCards);
+      grid.appendChild(card);
     });
-    const saved = estSum - actSum;
-    const bonusSum = plans.reduce((s, p) => s + (Number(bonusMap[p.id]) || 0), 0);
-    return { estSum, actSum, saved, bonusSum };
   };
 
-  const updateSavedUI = () => {
-    const { estSum, actSum, saved, bonusSum } = getTotals();
-    const unallocated = saved - bonusSum;
-    savedBox.innerHTML = `
-      <div class="flex justify-between"><span>支出預估合計</span><span>NT$ ${estSum.toLocaleString()}</span></div>
-      <div class="flex justify-between"><span>實際支出合計</span><span>NT$ ${actSum.toLocaleString()}</span></div>
-      <div class="flex justify-between"><span>結算差額（預估 − 實際）</span><span class="font-bold" style="color:${saved >= 0 ? 'var(--good)' : 'var(--danger)'}">${saved >= 0 ? '+' : ''}NT$ ${saved.toLocaleString()}</span></div>
-      <div class="flex justify-between pt-1 border-t" style="border-color:var(--line)"><span>尚可加碼分配</span><span class="font-bold" style="color:${unallocated >= 0 ? 'var(--sage)' : 'var(--danger)'}">NT$ ${unallocated.toLocaleString()}</span></div>
-    `;
-  };
-
-  expList.forEach(p => {
-    const est = Number(p.estAmount) || 0;
-    const diff = est - (Number(actualMap[p.id]) || 0);
-    const row = el(`<div class="flex items-center justify-between gap-2 text-[12px] py-1 border-b" style="border-color:var(--line)">
-      <div class="min-w-0 flex-1">
-        <div class="font-medium truncate">${p.name}</div>
-        <div class="text-[11px] font-mono" style="color:var(--ink-soft)">預估 NT$ ${est.toLocaleString()}</div>
-      </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <input type="number" value="${actualMap[p.id]}" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
-        <span class="w-20 text-right font-mono text-[11px] diff-tag" style="color:${diff >= 0 ? 'var(--good)' : 'var(--danger)'}">${diff >= 0 ? '+' : ''}${diff.toLocaleString()}</span>
-      </div>
-    </div>`);
-    const inp = row.querySelector('input');
-    const tag = row.querySelector('.diff-tag');
-    inp.addEventListener('input', () => {
-      actualMap[p.id] = parseFloat(inp.value) || 0;
-      const d = est - actualMap[p.id];
-      tag.textContent = `${d >= 0 ? '+' : ''}${d.toLocaleString()}`;
-      tag.style.color = d >= 0 ? 'var(--good)' : 'var(--danger)';
-      updateSavedUI();
-    });
-    actualEl.appendChild(row);
-  });
-
-  plans.forEach(p => {
-    const row = el(`<div class="flex items-center justify-between gap-2 text-[12px]">
-      <span class="truncate flex-1">加碼至「${p.name}」（現存 NT$ ${(Number(p.balance) || 0).toLocaleString()}）</span>
-      <input type="number" min="0" value="0" class="w-24 border rounded px-2 py-1 text-[13px] text-right font-mono" style="border-color:var(--line)"/>
-    </div>`);
-    const inp = row.querySelector('input');
-    inp.addEventListener('input', () => {
-      bonusMap[p.id] = Math.max(0, parseFloat(inp.value) || 0);
-      updateSavedUI();
-    });
-    bonusEl.appendChild(row);
-  });
-
-  updateSavedUI();
-
-  wrap.querySelector('#stCancel').addEventListener('click', closeModal);
-  wrap.querySelector('#stSubmit').addEventListener('click', () => {
-    const settleDate = getDateSafe(wrap.querySelector('#settleDate').value);
-    const { saved, bonusSum } = getTotals();
-    period.secondDate = settleDate;
-    period.settledSaved = saved;
-
-    expList.forEach(p => {
-      p.actualAmount = Number(actualMap[p.id]) || 0;
-    });
-
-    plans.forEach(p => {
-      const addAmt = Number(bonusMap[p.id]) || 0;
-      if (addAmt > 0) {
-        p.balance = (Number(p.balance) || 0) + addAmt;
-        p.logs.unshift({ date: settleDate, type: 'deposit', amount: addAmt, note: '18號結算剩餘加碼' });
-      }
-    });
-
-    if (typeof sendLineNotification === 'function' && bonusSum > 0) {
-      sendLineNotification(`【月中結算完成】本期省下 NT$ ${saved.toLocaleString()}，已加碼 NT$ ${bonusSum.toLocaleString()} 至計畫口袋。`);
-    }
-
-    closeModal();
-    if (onCommit) onCommit();
-  });
-
-  openModal(wrap, null, true);
+  renderPlanCards();
+  return section;
 }
 
-// --- 彈窗 3：新增口袋 ---
-function openAddPocketModal(defaultKind, onCommit) {
-  ensureFinanceModel();
-  const color = state.theme.finance;
-  const wrap = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">新增小口袋</div>
-    <p class="text-[12px] mb-4" style="color:var(--ink-soft)">可建立「支出／預留口袋」或「計畫存錢筒」（如緊急備用金、旅遊基金、學費分期）。</p>
-    <label class="text-[12px] block mb-3">口袋名稱
-      <input type="text" id="pkName" placeholder="例如：國泰卡費 / 學費分期預留" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>
-    </label>
-    <label class="text-[12px] block mb-3">口袋類型
-      <select id="pkKind" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)">
-        <option value="expense" ${defaultKind === 'expense' ? 'selected' : ''}>支出／預留口袋</option>
-        <option value="plan" ${defaultKind === 'plan' ? 'selected' : ''}>計畫存錢筒（累積餘額＋可扣款）</option>
-      </select>
-    </label>
-    <div id="pkInitFields" class="space-y-3 mb-4"></div>
-    <div class="flex justify-end gap-2 pt-2 border-t" style="border-color:var(--line)">
-      <button type="button" id="pkCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button>
-      <button type="button" id="pkSubmit" class="text-[13px] px-4 py-2 rounded-lg font-medium" style="background:${color};color:${contrastText(color)}">建立口袋</button>
-    </div>
-  </div>`);
-
-  const kindSel = wrap.querySelector('#pkKind');
-  const initFields = wrap.querySelector('#pkInitFields');
-
-  const renderFields = () => {
-    if (kindSel.value === 'plan') {
-      initFields.innerHTML = `<label class="text-[12px] block">目前已有存額（NT$）
-        <input type="number" id="pkBal" value="0" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px] font-mono" style="border-color:var(--line)"/>
-      </label>`;
-    } else {
-      initFields.innerHTML = `<label class="text-[12px] block">本月預估／保留金額（NT$）
-        <input type="number" id="pkEst" value="0" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px] font-mono" style="border-color:var(--line)"/>
-      </label>`;
-    }
-  };
-
-  kindSel.addEventListener('change', renderFields);
-  renderFields();
-
-  wrap.querySelector('#pkCancel').addEventListener('click', closeModal);
-  wrap.querySelector('#pkSubmit').addEventListener('click', () => {
-    const name = wrap.querySelector('#pkName').value.trim();
-    if (!name) return;
-    const kind = kindSel.value;
-    const bal = kind === 'plan' ? (parseFloat(wrap.querySelector('#pkBal')?.value) || 0) : 0;
-    const est = kind === 'expense' ? (parseFloat(wrap.querySelector('#pkEst')?.value) || 0) : 0;
-
-    state.finance.pockets.push({
-      id: 'pk' + uid(),
-      name,
-      kind,
-      estAmount: est,
-      actualAmount: null,
-      balance: bal,
-      logs: bal > 0 ? [{ date: getDateSafe(''), type: 'deposit', amount: bal, note: '初始存額' }] : []
-    });
-    closeModal();
-    if (onCommit) onCommit();
-  });
-
-  openModal(wrap, null, true);
-}
-
-// --- 彈窗 4：計畫口袋支出扣除／存入 ---
-function openPlanAdjustModal(pocket, mode, onCommit) {
-  ensureFinanceModel();
-  const color = state.theme.finance;
-  const isWithdraw = mode === 'withdraw';
-  const curBal = Number(pocket.balance) || 0;
-
-  const wrap = el(`<div>
-    <div class="font-display font-bold text-[19px] mb-1" style="color:${color}">${isWithdraw ? '扣除計畫支出' : '存入計畫資金'} — ${pocket.name}</div>
-    <p class="text-[12px] mb-3" style="color:var(--ink-soft)">目前計畫餘額：<span class="font-mono font-bold">NT$ ${curBal.toLocaleString()}</span></p>
-    <label class="text-[12px] block mb-3">${isWithdraw ? '本次扣除金額（NT$）' : '本次存入金額（NT$）'}
-      <input type="number" id="adjAmt" min="0" step="1" placeholder="例如：4500" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px] font-mono" style="border-color:var(--line)"/>
-    </label>
-    <label class="text-[12px] block mb-4">說明／備註
-      <input type="text" id="adjNote" placeholder="${isWithdraw ? '例如：學費第一期支出' : '例如：額外補入'}" class="w-full mt-1 border rounded-lg px-3 py-2 text-[13px]" style="border-color:var(--line)"/>
-    </label>
-    <div class="flex justify-end gap-2 pt-2 border-t" style="border-color:var(--line)">
-      <button type="button" id="adjCancel" class="text-[13px] px-4 py-2 rounded-lg border" style="border-color:var(--line)">取消</button>
-      <button type="button" id="adjSubmit" class="text-[13px] px-4 py-2 rounded-lg font-medium" style="background:${isWithdraw ? 'var(--danger)' : color};color:#fff">${isWithdraw ? '確認扣除' : '確認存入'}</button>
-    </div>
-  </div>`);
-
-  wrap.querySelector('#adjCancel').addEventListener('click', closeModal);
-  wrap.querySelector('#adjSubmit').addEventListener('click', () => {
-    const amt = Math.max(0, parseFloat(wrap.querySelector('#adjAmt').value) || 0);
-    if (amt <= 0) return;
-    const note = wrap.querySelector('#adjNote').value.trim() || (isWithdraw ? '計畫支出扣除' : '計畫資金存入');
-    if (isWithdraw) {
-      pocket.balance = curBal - amt;
-      pocket.logs.unshift({ date: getDateSafe(''), type: 'withdraw', amount: amt, note });
-    } else {
-      pocket.balance = curBal + amt;
-      pocket.logs.unshift({ date: getDateSafe(''), type: 'deposit', amount: amt, note });
-    }
-    closeModal();
-    if (onCommit) onCommit();
-  });
-
-  openModal(wrap, null, true);
-}
-
-// --- 主畫面渲染 ---
+// ============================================================
+// 主視圖：資產 Reserve
+// ============================================================
 export function renderReserve(onCommit) {
-  ensureFinanceModel();
   const color = state.theme.finance;
   const wrap = el(`<div></div>`);
-  wrap.appendChild(agentPageHeader('finance', 'CASHFLOW & POCKETS', '資產與口袋規劃'));
+  wrap.appendChild(agentPageHeader('finance', 'BI-WEEKLY REVIEW', '資產 Reserve'));
 
-  const F = state.finance;
   const latest = latestPeriod();
 
   if (!latest) {
     const initCard = el(`<div class="card rounded-xl p-8 mb-6 text-center flex flex-col items-center">
-      <div class="flex items-center gap-2 text-[16px] font-bold mb-2">${SVG.wallet}<span>開始建立你的月初收入與口袋分配</span></div>
-      <div class="text-[13px] mb-5 max-w-[460px]" style="color:var(--ink-soft)">先登記本月薪資、獎金、零錢或配息/利息，再把各銀行提款、卡費預留、轉帳朋友與美股定期定額（約 3,100）及計畫存錢筒分配好。</div>
-      <button id="btnInitSetup" class="rounded-lg px-5 py-2.5 text-[13px] font-medium flex items-center gap-1.5" style="background:${color};color:${contrastText(color)};">${SVG.plus}<span>開始月初分配</span></button>
+      <div class="text-[15px] font-medium mb-2">👋 歡迎使用資產盤點系統</div>
+      <div class="text-[13px] mb-5 max-w-[420px]" style="color:var(--ink-soft)">請先建立你的第一次發薪日預算盤點，記錄帳戶餘額、支出口袋與計畫儲蓄。</div>
+      <button id="btnInitSetup" class="rounded-lg px-5 py-2.5 text-[13px] font-medium" style="background:${color};color:${contrastText(color)};">＋ 開始第一次盤點</button>
     </div>`);
-    initCard.querySelector('#btnInitSetup').addEventListener('click', () => openFirstReviewModal(null, onCommit));
+    initCard.querySelector('#btnInitSetup').addEventListener('click', () => openFirstReviewModal(onCommit));
     wrap.appendChild(initCard);
     return wrap;
   }
 
-  // 儀表板數據計算
-  const monthlyIncome = periodIncomeSum(latest);
-  const expList = expensePockets();
-  const planList = planPockets();
+  // 1. 頂部四大核心數據儀表板
+  const firstBankSum = itemsInPeriod('bank', latest.id).reduce((s, it) => s + (it.first[latest.id] || 0), 0);
+  const expenseEff = sumEffective('expense', latest.id);
+  const firstExpenseSum = itemsInPeriod('expense', latest.id).reduce((s, it) => s + (it.first[latest.id] || 0), 0);
+  const secondExpenseSum = sumPhase('expense', latest.id, 'second');
+  const hasSecondReview = latest.secondDate != null;
+  const savedMoney = hasSecondReview ? (firstExpenseSum - secondExpenseSum) : 0;
+  const nextDate = nextBiweeklyDate(state.todayISO);
+  const countdownDays = diffDays(state.todayISO, nextDate);
 
-  const expEffectiveSum = expList.reduce((s, p) => s + (p.actualAmount != null ? Number(p.actualAmount) : Number(p.estAmount) || 0), 0);
-  const planEstSum = planList.reduce((s, p) => s + (Number(p.estAmount) || 0), 0);
-  const netCashflow = monthlyIncome - expEffectiveSum - planEstSum;
-  const totalPlanBalance = planList.reduce((s, p) => s + (Number(p.balance) || 0), 0);
-  const nextDate = nextBiweeklyDate ? nextBiweeklyDate(getDateSafe('')) : null;
-  const countdownDays = nextDate ? diffDays(getDateSafe(''), nextDate) : 0;
-
-  // 1. 頂部儀表板
-  wrap.appendChild(el(`<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-    <div class="card rounded-xl p-4">
-      <div class="flex items-center justify-between text-[11px] font-mono mb-1" style="color:var(--ink-soft)"><span>本月累計收入</span><span style="color:var(--sage)">${SVG.trendUp}</span></div>
-      <div class="text-[20px] font-display font-bold" style="color:var(--sage)">NT$ ${monthlyIncome.toLocaleString()}</div>
-      <div class="text-[11px] mt-1" style="color:var(--ink-soft)">期別 ${latest.month || '當期'}</div>
-    </div>
-    <div class="card rounded-xl p-4">
-      <div class="flex items-center justify-between text-[11px] font-mono mb-1" style="color:var(--ink-soft)"><span>支出/預留總額</span><span style="color:${color}">${SVG.wallet}</span></div>
-      <div class="text-[20px] font-display font-bold" style="color:${color}">NT$ ${expEffectiveSum.toLocaleString()}</div>
-      <div class="text-[11px] mt-1" style="color:var(--ink-soft)">已結算採實際，未結算採預估</div>
-    </div>
-    <div class="card rounded-xl p-4">
-      <div class="flex items-center justify-between text-[11px] font-mono mb-1" style="color:var(--ink-soft)"><span>收支淨值（正負）</span><span style="color:${netCashflow >= 0 ? 'var(--good)' : 'var(--danger)'}">${SVG.scale}</span></div>
-      <div class="text-[20px] font-display font-bold" style="color:${netCashflow >= 0 ? 'var(--good)' : 'var(--danger)'}">${netCashflow >= 0 ? '+' : ''}NT$ ${netCashflow.toLocaleString()}</div>
-      <div class="text-[11px] mt-1" style="color:var(--ink-soft)">收入 − 支出 − 計畫分配</div>
-    </div>
-    <div class="card rounded-xl p-4">
-      <div class="flex items-center justify-between text-[11px] font-mono mb-1" style="color:var(--ink-soft)"><span>計畫口袋總存量</span><span style="color:var(--gold)">${SVG.piggy}</span></div>
-      <div class="text-[20px] font-display font-bold" style="color:var(--gold)">NT$ ${totalPlanBalance.toLocaleString()}</div>
-      <div class="text-[11px] mt-1" style="color:var(--ink-soft)">共 ${planList.length} 個計畫口袋</div>
-    </div>
-    <div class="card rounded-xl p-4">
-      <div class="flex items-center justify-between text-[11px] font-mono mb-1" style="color:var(--ink-soft)"><span>下一次盤點倒數</span><span style="color:${color}">${SVG.calendar}</span></div>
-      <div class="text-[20px] font-display font-bold" style="color:${color}">${nextDate ? (countdownDays === 0 ? '今天盤點！' : countdownDays + ' 天') : '—'}</div>
-      <div class="text-[11px] mt-1" style="color:var(--ink-soft)">每月 18 號留意卡費結算</div>
-    </div>
+  wrap.appendChild(el(`<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">本月總收入 (區塊 A)</div><div class="text-[20px] font-display font-bold">NT$ ${firstBankSum.toLocaleString()}</div></div>
+    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">本月總支出 (區塊 B)</div><div class="text-[20px] font-display font-bold" style="color:${color}">NT$ ${expenseEff.toLocaleString()}</div></div>
+    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">本月預算損益</div><div class="text-[20px] font-display font-bold" style="color:${savedMoney >= 0 ? 'var(--good)' : 'var(--danger)'}">${hasSecondReview ? (savedMoney >= 0 ? '+' : '') + 'NT$ ' + savedMoney.toLocaleString() : '待二盤結算'}</div></div>
+    <div class="card rounded-xl p-4"><div class="text-[10px] font-mono tracking-widest mb-1" style="color:var(--ink-soft)">下一次盤點倒數</div><div class="text-[20px] font-display font-bold" style="color:${color}">${countdownDays === 0 ? '今天盤點！' : countdownDays + ' 天'}</div></div>
   </div>`));
 
-  // 2. 月初分配 & 月中結算操作卡
-  const openPeriod = findOpenPeriod ? findOpenPeriod() : latest;
-  const actionRow = el(`<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-    <button type="button" id="btnFirstAssign" class="card rounded-xl p-5 text-left hover:shadow-md flex items-center justify-between border-l-4" style="border-left-color:var(--sage)">
-      <div>
-        <div class="flex items-center gap-1.5 text-[11px] font-mono mb-1" style="color:var(--sage)">${SVG.wallet}<span>① 月初（1–7 號）收入與分配</span></div>
-        <div class="text-[15px] font-bold">新增期別或修改本月收入與口袋分配</div>
-      </div>
-      <span class="text-[18px]">➔</span>
+  // 2. 雙週盤點操作按鈕列
+  const open = findOpenPeriod();
+  const heroBtnRow = el(`<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+    <button id="heroFirstBtn" class="card rounded-xl p-5 text-left hover:shadow-md flex items-center justify-between border-l-4" style="border-left-color:var(--sage)">
+      <div><div class="text-[11px] font-mono mb-1" style="color:var(--sage)">① 月初發薪日盤點</div><div class="text-[15px] font-bold">發薪預算劃撥</div></div><span class="text-[18px]">➔</span>
     </button>
-    <button type="button" id="btnMidSettle" class="card rounded-xl p-5 text-left hover:shadow-md flex items-center justify-between border-l-4" style="border-left-color:${color}">
-      <div>
-        <div class="flex items-center gap-1.5 text-[11px] font-mono mb-1" style="color:${color}">${SVG.checkCircle}<span>② 月中（約 18 號）實際支出結算</span></div>
-        <div class="text-[15px] font-bold">填入實際繳費金額、看差額並加碼計畫</div>
-      </div>
-      <span class="text-[18px]">➔</span>
+    <button id="heroSecondBtn" class="card rounded-xl p-5 text-left hover:shadow-md flex items-center justify-between border-l-4 ${!open ? 'opacity-50 cursor-not-allowed' : ''}" style="border-left-color:${color}">
+      <div><div class="text-[11px] font-mono mb-1" style="color:${color}">② 每月 18 號結算盤點</div><div class="text-[15px] font-bold">卡費實繳與餘額加碼</div></div><span class="text-[18px]">➔</span>
     </button>
   </div>`);
+  heroBtnRow.querySelector('#heroFirstBtn').addEventListener('click', () => openFirstReviewModal(onCommit));
+  if (open) heroBtnRow.querySelector('#heroSecondBtn').addEventListener('click', () => openSecondReviewModal(open, onCommit));
+  wrap.appendChild(heroBtnRow);
 
-  actionRow.querySelector('#btnFirstAssign').addEventListener('click', () => openFirstReviewModal(null, onCommit));
-  actionRow.querySelector('#btnMidSettle').addEventListener('click', () => openMidSettlementModal(openPeriod || latest, onCommit));
-  wrap.appendChild(actionRow);
-
-  // 3. 本月收入明細卡
-  const incCard = el(`<div class="card rounded-xl p-5 mb-6">
-    <div class="flex items-center justify-between mb-3">
-      <div class="flex items-center gap-2 font-bold text-[14px]">${SVG.trendUp}<span>本月收入明細（${latest.month || '當期'}）</span></div>
-      <button type="button" id="btnEditIncome" class="text-[12px] px-3 py-1 rounded-lg border flex items-center gap-1" style="border-color:var(--line)">${SVG.edit}<span>編輯收入／重新分配</span></button>
+  // 3. 區塊 A：可運用現金流（保留精簡帳戶總覽條）
+  const bankItems = itemsInPeriod('bank', latest.id);
+  const bankCard = el(`<div class="card rounded-xl p-4 mb-8 flex items-center justify-between flex-wrap gap-3" style="border-left: 4px solid var(--sage);">
+    <div class="flex items-center gap-2">
+      <span class="text-[11px] font-mono tracking-widest font-bold" style="color:var(--sage)">A．可運用現金流帳戶</span>
+      <span class="text-[11px] text-gray-400">(${fmt(latest.firstDate)})</span>
     </div>
-    <div id="incListWrap" class="space-y-1.5 text-[12px]"></div>
-  </div>`);
-  incCard.querySelector('#btnEditIncome').addEventListener('click', () => openFirstReviewModal(latest, onCommit));
-  const incListEl = incCard.querySelector('#incListWrap');
-  if (!latest.incomes || latest.incomes.length === 0) {
-    incListEl.innerHTML = `<div style="color:var(--ink-soft)">尚未登記本月收入明細，點擊右上角「編輯收入／重新分配」新增。</div>`;
-  } else {
-    latest.incomes.forEach(r => {
-      incListEl.appendChild(el(`<div class="flex items-center justify-between py-1 border-b" style="border-color:var(--line)">
-        <span><span class="font-mono text-[11px] px-1.5 py-0.5 rounded mr-2" style="background:rgba(0,0,0,0.05)">${INCOME_SOURCES[r.source] || '收入'}</span>${r.label || ''}</span>
-        <span class="font-mono font-bold">NT$ ${(Number(r.amount) || 0).toLocaleString()}</span>
-      </div>`));
-    });
-  }
-  wrap.appendChild(incCard);
-
-  // 4. 小口袋管理（支援即時改名、上下排序、新增口袋、二盤差額與計畫扣款）
-  const pocketCard = el(`<div class="card rounded-xl p-5 mb-6">
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-      <div class="flex items-center gap-2 font-bold text-[14px]">${SVG.pocket}<span>小口袋與計畫存錢筒（支援即時改名與調整順序）</span></div>
-      <button type="button" id="btnAddPocket" class="text-[12px] px-3 py-1.5 rounded-lg font-medium flex items-center gap-1" style="background:${color};color:${contrastText(color)}">${SVG.plus}<span>新增小口袋</span></button>
+    <div class="flex items-center gap-4 flex-wrap">
+      ${bankItems.map(b => {
+        const val = b.second && b.second[latest.id] != null ? b.second[latest.id] : (b.first[latest.id] || 0);
+        return `<div class="text-[12px] font-mono"><span class="text-gray-500">${b.label}：</span><span class="font-bold">NT$ ${val.toLocaleString()}</span></div>`;
+      }).join('')}
     </div>
-    <div id="pocketRows" class="space-y-2.5"></div>
   </div>`);
-  pocketCard.querySelector('#btnAddPocket').addEventListener('click', () => openAddPocketModal('expense', onCommit));
+  wrap.appendChild(bankCard);
 
-  const pocketRowsEl = pocketCard.querySelector('#pocketRows');
-  F.pockets.forEach((p, idx) => {
-    const isPlan = p.kind === 'plan';
-    const est = Number(p.estAmount) || 0;
-    const act = p.actualAmount;
-    const diff = (!isPlan && act != null) ? (est - Number(act)) : null;
+  // 4. 區塊 B：支出口袋卡片式網格（獨立呈現 + 支援拖曳即時重排）
+  wrap.appendChild(buildExpensePocketsSection(latest, color));
 
-    const row = el(`<div class="p-3 rounded-lg border flex flex-col md:flex-row md:items-center justify-between gap-3" style="border-color:var(--line)">
-      <div class="flex items-center gap-2 min-w-0 flex-1">
-        <div class="flex flex-col shrink-0">
-          <button type="button" class="move-up p-0.5 opacity-70 hover:opacity-100" ${idx === 0 ? 'disabled' : ''} title="上移">${SVG.up}</button>
-          <button type="button" class="move-down p-0.5 opacity-70 hover:opacity-100" ${idx === F.pockets.length - 1 ? 'disabled' : ''} title="下移">${SVG.down}</button>
-        </div>
-        <span class="text-[10px] font-mono px-2 py-0.5 rounded shrink-0" style="background:${isPlan ? 'rgba(217,164,65,0.15)' : 'rgba(0,0,0,0.06)'};color:${isPlan ? 'var(--gold)' : 'var(--ink-soft)'}">${isPlan ? '計畫存錢筒' : '支出/預留'}</span>
-        <input type="text" value="${p.name}" class="pocket-name-inp font-medium text-[13px] bg-transparent border-b border-transparent focus:border-current outline-none flex-1 min-w-0 px-1 py-0.5" title="直接輸入即可即時更改口袋名稱"/>
-      </div>
+  // 5. 區塊 C：計畫口袋獨立卡片區（與支出完全分離 + 支援拖曳即時重排）
+  wrap.appendChild(buildPlanPocketsSection(latest));
 
-      <div class="flex flex-wrap items-center gap-3 text-[12px] font-mono shrink-0">
-        ${isPlan
-          ? `<div class="text-right">
-               <div class="text-[10px]" style="color:var(--ink-soft)">目前存額</div>
-               <div class="text-[15px] font-bold" style="color:var(--gold)">NT$ ${(Number(p.balance) || 0).toLocaleString()}</div>
-             </div>
-             <button type="button" class="plan-dep px-2.5 py-1 rounded border text-[11px] flex items-center gap-1" style="border-color:var(--line)">${SVG.plus}<span>存入</span></button>
-             <button type="button" class="plan-wd px-2.5 py-1 rounded border text-[11px] flex items-center gap-1" style="border-color:var(--line);color:var(--danger)">${SVG.minus}<span>扣款</span></button>`
-          : `<div class="text-right">
-               <div class="text-[10px]" style="color:var(--ink-soft)">月初預估</div>
-               <div>NT$ ${est.toLocaleString()}</div>
-             </div>
-             <div class="text-right">
-               <div class="text-[10px]" style="color:var(--ink-soft)">實際支出</div>
-               <div>${act == null ? '待結算' : 'NT$ ' + Number(act).toLocaleString()}</div>
-             </div>
-             <div class="text-right w-20">
-               <div class="text-[10px]" style="color:var(--ink-soft)">預估差額</div>
-               <div class="font-bold" style="color:${diff == null ? 'var(--ink-soft)' : (diff >= 0 ? 'var(--good)' : 'var(--danger)')}">${diff == null ? '—' : (diff >= 0 ? '+' : '') + diff.toLocaleString()}</div>
-             </div>`
-        }
-      </div>
-    </div>`);
-
-    // 即時改名（失焦或按 Enter 觸發儲存）
-    const nameInp = row.querySelector('.pocket-name-inp');
-    const commitName = () => {
-      const nextName = nameInp.value.trim();
-      if (nextName && nextName !== p.name) {
-        p.name = nextName;
-        if (onCommit) onCommit();
-      } else {
-        nameInp.value = p.name;
-      }
-    };
-    nameInp.addEventListener('blur', commitName);
-    nameInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nameInp.blur(); } });
-
-    // 上下排序
-    row.querySelector('.move-up')?.addEventListener('click', () => { movePocket(p.id, -1); if (onCommit) onCommit(); });
-    row.querySelector('.move-down')?.addEventListener('click', () => { movePocket(p.id, 1); if (onCommit) onCommit(); });
-
-    // 計畫存入／扣除
-    row.querySelector('.plan-dep')?.addEventListener('click', () => openPlanAdjustModal(p, 'deposit', onCommit));
-    row.querySelector('.plan-wd')?.addEventListener('click', () => openPlanAdjustModal(p, 'withdraw', onCommit));
-
-    pocketRowsEl.appendChild(row);
-  });
-
-  wrap.appendChild(pocketCard);
   return wrap;
 }
