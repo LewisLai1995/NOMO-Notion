@@ -1,5 +1,21 @@
 import { todayISO, addDays, STAGES, STAGE_OFFSETS } from './utils.js';
 
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  { id: "ec_card", name: "卡費", color: "#B5654A" },
+  { id: "ec_debt", name: "債務", color: "#9E5A47" },
+  { id: "ec_life", name: "生活", color: "#7A8B6F" },
+  { id: "ec_invest", name: "投資", color: "#3B4A5A" },
+  { id: "ec_save", name: "儲蓄", color: "#A97F2E" }
+];
+
+export const DEFAULT_PLAN_CATEGORIES = [
+  { id: "pc_save", name: "儲蓄", color: "#A97F2E" },
+  { id: "pc_travel", name: "旅遊", color: "#5A738E" },
+  { id: "pc_study", name: "進修", color: "#70637A" },
+  { id: "pc_emergency", name: "備用", color: "#596B51" },
+  { id: "pc_invest", name: "投資", color: "#C28D38" }
+];
+
 export const DEFAULT_STATE = {
   route: "today", detailProjectId: null, detailTab: "main", todayISO: todayISO(),
   projectNavOpen: true,
@@ -40,6 +56,8 @@ export const DEFAULT_STATE = {
   weekOffset: 0, weekSelectedDate: null, financeSettingsOpen: false,
   financeReviewWindows: [[4, 7], [18, 20]],
   finance: {
+    expenseCategories: JSON.parse(JSON.stringify(DEFAULT_EXPENSE_CATEGORIES)),
+    planCategories: JSON.parse(JSON.stringify(DEFAULT_PLAN_CATEGORIES)),
     periods: [
       { id: "pr1", month: addDays(todayISO(), -42).slice(0, 7), firstDate: addDays(todayISO(), -42), secondDate: addDays(todayISO(), -28) },
       { id: "pr2", month: todayISO().slice(0, 7), firstDate: addDays(todayISO(), -2), secondDate: null },
@@ -50,16 +68,16 @@ export const DEFAULT_STATE = {
       { id: "b3", label: "第一銀行", first: { pr1: 96000, pr2: 102000 }, second: { pr1: 101000 } },
     ],
     expense: [
-      { id: "e1", label: "工作午餐", first: { pr1: 4200, pr2: 4100 }, second: { pr1: 3900 } },
-      { id: "e2", label: "雜支", first: { pr1: 2100, pr2: 1900 }, second: { pr1: 1800 } },
-      { id: "e3", label: "卡費預抓 A", first: { pr1: 18000, pr2: 18000 }, second: { pr1: 17200 } },
-      { id: "e4", label: "卡費預抓 B", first: { pr1: 6500, pr2: 6500 }, second: { pr1: 6500 } },
-      { id: "e5", label: "電話費", first: { pr1: 899, pr2: 899 }, second: { pr1: 899 } },
+      { id: "e1", label: "工作午餐", categoryId: "ec_life", first: { pr1: 4200, pr2: 4100 }, second: { pr1: 3900 } },
+      { id: "e2", label: "雜支", categoryId: "ec_life", first: { pr1: 2100, pr2: 1900 }, second: { pr1: 1800 } },
+      { id: "e3", label: "卡費預抓 A", categoryId: "ec_card", first: { pr1: 18000, pr2: 18000 }, second: { pr1: 17200 } },
+      { id: "e4", label: "卡費預抓 B", categoryId: "ec_card", first: { pr1: 6500, pr2: 6500 }, second: { pr1: 6500 } },
+      { id: "e5", label: "電話費", categoryId: "ec_life", first: { pr1: 899, pr2: 899 }, second: { pr1: 899 } },
     ],
     plan: [
-      { id: "c1", label: "備用金", first: { pr1: 30000, pr2: 32000 }, second: { pr1: 32000 } },
-      { id: "c2", label: "旅遊基金", first: { pr1: 15000, pr2: 19000 }, second: { pr1: 17000 } },
-      { id: "c3", label: "股市投資", first: { pr1: 50000, pr2: 58000 }, second: { pr1: 54000 } },
+      { id: "c1", label: "備用金", categoryId: "pc_emergency", first: { pr1: 30000, pr2: 32000 }, second: { pr1: 32000 } },
+      { id: "c2", label: "旅遊基金", categoryId: "pc_travel", first: { pr1: 15000, pr2: 19000 }, second: { pr1: 17000 } },
+      { id: "c3", label: "股市投資", categoryId: "pc_invest", first: { pr1: 50000, pr2: 58000 }, second: { pr1: 54000 } },
     ],
   },
   integrations: [
@@ -86,7 +104,6 @@ state.finance.bank = [];
 state.finance.expense = [];
 state.finance.plan = [];
 
-// 財務與盤點計算輔助函式
 export function isBiweeklyReviewDate(iso) {
   const day = new Date(iso + "T00:00:00").getDate();
   const windows = state.financeReviewWindows || [[4, 7], [18, 20]];
@@ -108,6 +125,13 @@ export function normalizeFinanceShape() {
   ['bank', 'expense', 'plan'].forEach(key => {
     if (!Array.isArray(f[key])) f[key] = [];
   });
+  // 自動為舊雲端資料補上預設分類標籤
+  if (!Array.isArray(f.expenseCategories) || !f.expenseCategories.length) {
+    f.expenseCategories = JSON.parse(JSON.stringify(DEFAULT_EXPENSE_CATEGORIES));
+  }
+  if (!Array.isArray(f.planCategories) || !f.planCategories.length) {
+    f.planCategories = JSON.parse(JSON.stringify(DEFAULT_PLAN_CATEGORIES));
+  }
 }
 
 export function latestPeriod() {
